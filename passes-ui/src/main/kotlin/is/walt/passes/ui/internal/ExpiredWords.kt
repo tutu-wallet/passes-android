@@ -2,13 +2,15 @@ package `is`.walt.passes.ui.internal
 
 import `is`.walt.passes.core.PassLocale
 import `is`.walt.passes.ui.ExpiredOverlayState
+import `is`.walt.passes.ui.core.isolated
 
 /**
- * The kernel's words for an expired or voided pass: [word], and for an expired one the day it expired. The face
- * draws the word over the date in a header field's slot; the overlay's pill draws them [onOneLine].
+ * The kernel's words for an expired or voided pass: [word], and for an expired one the day it expired. The face's
+ * label and the overlay's pill draw them [onOneLine].
  */
 internal data class ExpiredWords(val word: String, val date: String?) {
-    val onOneLine: String get() = if (date == null) word else "$word $date"
+    /** The date in an isolate: in a right-to-left layout its first digits would else join the Latin word. */
+    val onOneLine: String get() = if (date == null) word else "$word ${isolated(date)}"
 }
 
 /**

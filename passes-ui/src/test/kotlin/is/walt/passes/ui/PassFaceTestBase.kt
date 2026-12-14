@@ -34,6 +34,7 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import `is`.walt.passes.core.ImageBytes
 import `is`.walt.passes.core.Pass
+import `is`.walt.passes.core.PassLocale
 import `is`.walt.passes.core.SignatureStatus
 import `is`.walt.passes.ui.PassFaceFixtures.pass
 import `is`.walt.passes.ui.core.isolated
@@ -87,6 +88,7 @@ abstract class PassFaceTestBase {
         showBadge: Boolean = true,
         showExpired: Boolean = true,
         displayFace: DisplayFace? = this.displayFace,
+        locale: PassLocale = PassLocale("en"),
     ) {
         shown = pass
         shows++
@@ -103,6 +105,7 @@ abstract class PassFaceTestBase {
                             signatureStatus = status,
                             telemetry = telemetry,
                             modifier = Modifier.testTag(FACE),
+                            locale = locale,
                             userLabel = userLabel,
                             nowEpochMillis = now,
                             showSignatureBadge = showBadge,

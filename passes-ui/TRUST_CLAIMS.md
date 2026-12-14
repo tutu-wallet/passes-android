@@ -214,13 +214,13 @@ subject or body to forward.
 
 **What the user sees.** On `PassFront`, a pass that has passed its `expirationDate` or
 is marked `voided: true` is washed. The face is drawn in the host's wash ground with
-every issuer string in the host's wash ink, in place of the pass's colours; its background
-image is not drawn and its other images are drawn without their colours. The header
-carries the kernel's label where the first header field stood, or at the header's end
-when the pass has none: "Expired" over the day it expired, as the face's locale writes
-a date in the device's zone, or "Voided". The code stays on its white panel, undimmed,
-and the badge keeps its colours. The standalone `ExpiredOverlay` instead draws a black
-scrim over what it covers and a pill reading "Expired" with that date, or "Voided".
+every issuer string in the host's wash ink, in place of the pass's colours; its
+background image is not drawn and its other images are drawn without their colours. The
+face's first row, above the header, is the kernel's label: "Expired" and the day it
+expired, as the face's locale writes a date in the device's zone, or "Voided". The code
+stays on its white panel, undimmed, and the badge keeps its colours. The standalone
+`ExpiredOverlay` instead draws a black scrim over what it covers and a pill reading
+"Expired" with that date, or "Voided".
 
 **Trust claim.** A pass whose validity window has closed cannot present as valid
 *without the host disclosing that status elsewhere on the same screen*.
@@ -238,19 +238,16 @@ scrim over what it covers and a pill reading "Expired" with that date, or "Voide
   string's code points: one past ASCII that Unicode lists as an emoji or a part of one,
   a private-use one, or one the platform's Unicode does not know. The signed name's
   line is always drawn this way on a washed face.
-- **The label has a slot issuer content cannot take.** It is laid out as a header field,
-  the word over the date. The header's row measures the logo's slot, at most 109 dp
-  wide, and then the label, ahead of the `logoText` and the header fields beside it,
-  which are cut to what it leaves. It has no line cap and no ellipsis, so it wraps where
-  the row is narrower than it and is never cut. No image shares its slot. The word is in
-  the host's small label type and the date in its larger type, as a header field's label
-  and value are, so the date is the more prominent of the two. Its words are the
-  kernel's, in English in every locale, and its date is ICU's text for the instant, left
-  out if it would run past 32 characters or the expiry is before 1970, where a year
-  before year 1 would print with no era and read as one to come. It takes the host's
-  type but no paint from it: no background, shadow, brush, decoration or outline of the
-  host's style, and no selection highlight. TalkBack reads the word and the date as one
-  item, in the header.
+- **The label has a row issuer content cannot enter.** It is the face's first row, above
+  the header and as wide as the face's content, the word and the date in one type. No
+  issuer text and no image is beside it. It has no line cap and no ellipsis, so it wraps
+  where the face is narrower than it and is never cut. Its words are the kernel's, in
+  English in every locale, and its date is ICU's text for the instant, left out if it
+  would run past 32 characters or the expiry is before 1970, where a year before year 1
+  would print with no era and read as one to come. It takes the host's type but no paint
+  from it: no background, shadow, brush, decoration or outline of the host's style, and
+  no selection highlight. TalkBack reads the word and the date as one item, ahead of
+  everything else on the face.
 - **The host's wash cannot hide it.** `ExpiredBadgeStyle` refuses, when it is
   constructed or copied, a wash ground or wash ink that is not opaque and a pair under
   4.5 to one by WCAG's ratio, and the ground is painted as given, with no tint from
@@ -269,20 +266,19 @@ scrim over what it covers and a pill reading "Expired" with that date, or "Voide
   default, so a file already expired or voided is shown washed before it is accepted.
 
 **What it does not hold.** Every issuer string on a washed face is in the label's ink,
-so only its slot and its words set the label apart from an issuer header field reading
-"Valid through 2030", and an issuer design in greys looks much the same washed as not.
-Issuer words can stand beside the kernel's: a `logoText` ends 10 dp before the label and
-the next header field starts 16 dp after it, in the same ink, so a `logoText` reading
-"Not" or a field reading "Renewed" over a later date sits next to it, and a glyph drawn
-through the ink can look like a chip. The first primary field over a strip stands in the
-wash ink on the strip's own greys, so over a dark strip a dark ink is hard to read; the
-label stands on the flat ground. A colour glyph on a code point the test above passes
-over keeps its colours, and so does an emoji in a code's `altText`, as on a current
-face. The standalone `ExpiredOverlay` has no `enabled` parameter, but it draws whatever
-state its caller passes, and its pill colours and scrim strength are the host's and are
-not checked: a host can theme its own overlay faint. Neither reaches the wash on
-`PassFront`. The label takes the host's type, so its size and spacing are the host's:
-a type scale that draws its text too small to read does the same to the label.
+so only its row and its words set the label apart from an issuer header field under it
+reading "Valid through 2030", and an issuer design in greys looks much the same washed
+as not. Issuer words can stand under the label: a logo, a `logoText` or a header field
+12 dp below it, in the same ink, can read as its next line, "renewed to 14 Dec 2030". A
+glyph drawn through the ink can look like a chip. The first primary field over a strip
+stands in the wash ink on the strip's own greys, so over a dark strip a dark ink is hard
+to read; the label stands on the flat ground. A colour glyph on a code point the test
+above passes over keeps its colours, and so does an emoji in a code's `altText`, as on a
+current face. The standalone `ExpiredOverlay` has no `enabled` parameter, but it draws
+whatever state its caller passes, and its pill colours and scrim strength are the host's
+and are not checked: a host can theme its own overlay faint. Neither reaches the wash on
+`PassFront`. The label takes the host's type, so its size and spacing are the host's: a
+type scale that draws its text too small to read does the same to the label.
 
 **How tested.**
 
@@ -296,13 +292,14 @@ a type scale that draws its text too small to read does the same to the label.
   instant, locale tag or zone id throws or lengthens the label.
 - `PassFaceWashTest` pins the label on the face: for an expired pass, a voided one
   whatever its date, and an expiry equal to now; removed by `showExpiredOverlay` alone,
-  whatever the badge switch, the user label, the cache or the layout direction; in the
-  first header field's slot with the next two after it, or at the header's end; the size
-  it has beside the widest logo alone when a long `logoText` and four long header fields
-  stand beside it too, at twice the font scale and in a narrow face; with no image or
-  text over it; read as one item ahead of the signed name. It also pins that a washed
-  face neither draws nor decodes a background, still draws its other images, its code,
-  its name line and its badge, and is one face at every signature status.
+  whatever the badge switch, the user label, the cache or the layout direction; on the
+  face's first row, with the header under it laid out as a current pass's; the same size
+  whatever the header holds, at twice the font scale and in a narrow face; with no image
+  or text beside or over it; read as one item ahead of every issuer text, with the whole
+  date after the word in a right-to-left layout, where it would not be without its
+  isolate. It also pins that a washed face neither draws nor decodes a background, still
+  draws its other images, its code, its name line and its badge, and is one face at
+  every signature status.
 - `PassFaceWashHelpersTest` pins which strings are drawn through the ink and the
   arithmetic that turns black into the ink and white into nothing.
 - `TrustClaimSurfaceTest` covers the default label and each opt-out on `PassFront`, the
@@ -318,7 +315,8 @@ a type scale that draws its text too small to read does the same to the label.
   ground; an emoji in issuer text and in the name line keeping no colour of its own,
   after a control that the device draws it in one; the logo, a strip, a thumbnail and
   a footer in greys alone, each in its slot; an event ticket's background gone and its
-  thumbnail grey; the code panel white with black ink and the badge in its colours.
+  thumbnail grey; the code panel white with black ink and the badge in its colours;
+  the label at the row's start in either layout direction.
   `PassFaceWashHostThemeInstrumentedTest` reads, under a host theme that would paint
   over the wash: a wash ground in the scheme's surface colour untinted, from its corners
   to the foot of a face taller than its content, on an elevated surface that does take
@@ -451,18 +449,17 @@ the pass's label colour or the wash ink on a washed face, and decodes nothing fo
 Issuer text cannot take the kernel's parts of the face either. Every issuer text in the
 header has a line cap, so the header is never taller than the logo slot or two lines of
 header text, whichever is taller, and that is the most a pass can lower the signed name
-and the badge. On a washed face the kernel's label has no cap: where the row is
-narrower than the label it wraps, and the header is taller by the label's own lines
-(section 5). Every issuer text is cut a little past its own bounds, so marks stacked on a
-letter are not drawn over the name line, the badge or another slot; a code's `altText`
-is cut short of the symbol above it; and inside the name line a user label and the
-signed name are each cut at the gap between them. Field text below the header has no
-line cap, and long values or many fields push the code panel down the face, as far as
-the face's tallest height (below). The code
-panel is literally white with its `altText` painted black, whatever colours the pass
-declares and whatever the host's type carries, and the `altText` cannot be selected; a
-colour glyph in it, such as an emoji, keeps its own colours. A washed face's panel is
-the same white, undimmed (section 5).
+and the badge. On a washed face the kernel's label has a row of its own above the
+header, which no issuer text or image can make taller (section 5). Every issuer text is
+cut a little past its own bounds, so marks stacked on a letter are not drawn over the
+name line, the badge or another slot; a code's `altText` is cut short of the symbol
+above it; and inside the name line a user label and the signed name are each cut at the
+gap between them. Field text below the header has no line cap, and long values or many
+fields push the code panel down the face, as far as the face's tallest height (below).
+The code panel is literally white with its `altText` painted black, whatever colours the
+pass declares and whatever the host's type carries, and the `altText` cannot be
+selected; a colour glyph in it, such as an emoji, keeps its own colours. A washed face's
+panel is the same white, undimmed (section 5).
 
 Where the host sets the width, a pass's text cannot set a height, or its code a bitmap,
 that the platform refuses to lay out or draw. Compose throws on a layout of 16,777,216 px or more on a side, and on a
@@ -686,9 +683,10 @@ memory corruption. What a decode costs was measured only for the cases named her
   than its slot cropped to its rounded shape and not stretched, the route line in the
   pass's label colour with a pictogram of its own for each transit type, and no ink
   added by eighty marks stacked on one letter: to the badge or the name line from the
-  text around them, display type included, to the code from its `altText`, or to the
-  signed name from a user label. A control in the same tests holds that the device
-  stacks those marks further than the cut allows. `OnlyBoundedImageTakesImageBytesTest`
+  text around them, display type included, to the code from its `altText`, to the
+  signed name from a user label, or to the expired label from the header under it. A
+  control in the same tests holds that the device stacks those marks further than the
+  cut allows. `OnlyBoundedImageTakesImageBytesTest`
   reads the sources: `BoundedImage` is the only public function, constructor or property
   in `passes-ui` whose signature names `ImageBytes`.
 - `PassSurfaceHeightTest` pins the tallest heights under Robolectric, in a vertical

@@ -15,6 +15,7 @@ import `is`.walt.passes.core.Barcode
 import `is`.walt.passes.core.ImageBytes
 import `is`.walt.passes.core.ImageRole
 import `is`.walt.passes.core.PassFields
+import `is`.walt.passes.core.PassInstant
 import `is`.walt.passes.core.PassType
 import `is`.walt.passes.core.TransitType
 import `is`.walt.passes.ui.PassFaceFixtures.GROUND
@@ -129,6 +130,24 @@ class PassFaceInstrumentedTest : PassFaceDeviceTestBase() {
 
             assertNoInkAdded(captured(composeRule.onNodeWithTag(PassFaceTags.BADGE)), plainBadge)
         }
+    }
+
+    /** The header stands right under a washed face's label, so its marks are the ones that could reach it. */
+    @Test
+    fun marksStackedOnTheHeadersTextDoNotReachTheExpiredLabel() {
+        fun expired(above: String) =
+            pass(
+                logoText = "Ha${above}rbour Line",
+                fields = PassFields(header = listOf(field("gate", "Ga${above}te", "A${above}12"))),
+                expirationDate = PassInstant(0L),
+            )
+        show(expired(above = ""))
+        assertMarksLeaveALineNothingCuts()
+        val plain = captured(composeRule.onNodeWithTag(PassFaceTags.EXPIRED_LABEL))
+
+        show(expired(above = MARKS_ABOVE))
+
+        assertNoInkAdded(captured(composeRule.onNodeWithTag(PassFaceTags.EXPIRED_LABEL)), plain)
     }
 
     @Test

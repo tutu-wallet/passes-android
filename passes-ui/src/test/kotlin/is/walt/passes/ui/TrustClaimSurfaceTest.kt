@@ -361,7 +361,7 @@ class TrustClaimSurfaceTest {
                 )
             }
         }
-        composeRule.onNodeWithText("Expired").assertIsDisplayed()
+        composeRule.onNodeWithText(expiredAtEpochWords()).assertIsDisplayed()
     }
 
     @Test
@@ -413,10 +413,10 @@ class TrustClaimSurfaceTest {
             }
         }
         composeRule.onNodeWithText("Verified").assertDoesNotExist()
-        composeRule.onNodeWithText("Expired").assertIsDisplayed()
+        composeRule.onNodeWithText(expiredAtEpochWords()).assertIsDisplayed()
     }
 
-    /** The pill's words for an expiry at the epoch, from the kernel in this host's zone: never a date written here. */
+    /** The label's and the pill's words for an expiry at the epoch, in this host's zone: never a date written here. */
     private fun expiredAtEpochWords(locale: PassLocale = PassLocale("en")): String {
         val expired = ExpiredOverlayState.Expired(PassInstant(0L))
         return checkNotNull(expiredWords(expired, locale, TimeZone.getDefault().id)).onOneLine
@@ -846,12 +846,12 @@ class TrustClaimSurfaceTest {
     /** The confirm passes `PassFront` no switch and no clock, so a file past its date shows expired before a save. */
     @Test
     fun importConfirmShowsAnExpiredFileAsExpired() =
-        importConfirmLabels(passFixture(expirationDate = PassInstant(0L)), word = "Expired")
+        importConfirmLabels(passFixture(expirationDate = PassInstant(0L)), words = expiredAtEpochWords())
 
     @Test
-    fun importConfirmShowsAVoidedFileAsVoided() = importConfirmLabels(passFixture(voided = true), word = "Voided")
+    fun importConfirmShowsAVoidedFileAsVoided() = importConfirmLabels(passFixture(voided = true), words = "Voided")
 
-    private fun importConfirmLabels(pass: Pass, word: String) {
+    private fun importConfirmLabels(pass: Pass, words: String) {
         composeRule.setContent {
             ThemedHost {
                 PassImportConfirm(
@@ -864,7 +864,7 @@ class TrustClaimSurfaceTest {
             }
         }
         composeRule.onNodeWithTag(PassFaceTags.EXPIRED_LABEL).assertIsDisplayed()
-        composeRule.onNodeWithText(word).assertIsDisplayed()
+        composeRule.onNodeWithText(words).assertIsDisplayed()
     }
 
     @Test

@@ -6,6 +6,7 @@ import com.google.common.truth.Truth.assertWithMessage
 import `is`.walt.passes.core.PassInstant
 import `is`.walt.passes.core.PassLocale
 import `is`.walt.passes.ui.ExpiredOverlayState
+import `is`.walt.passes.ui.core.isolated
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -18,19 +19,19 @@ class ExpiredWordsTest {
 
     @Test
     fun anExpiredPassReadsExpiredWithTheDateInTheLocale() {
-        assertThat(label(EXPIRED, "en-GB")).isEqualTo("Expired 20 Dec 2026")
-        assertThat(label(EXPIRED, "en-US")).isEqualTo("Expired Dec 20, 2026")
-        assertThat(label(EXPIRED, "de-DE")).isEqualTo("Expired 20.12.2026")
+        assertThat(label(EXPIRED, "en-GB")).isEqualTo("Expired ${isolated("20 Dec 2026")}")
+        assertThat(label(EXPIRED, "en-US")).isEqualTo("Expired ${isolated("Dec 20, 2026")}")
+        assertThat(label(EXPIRED, "de-DE")).isEqualTo("Expired ${isolated("20.12.2026")}")
         // A tag as an .lproj names it, with an underscore.
-        assertThat(label(EXPIRED, "en_GB")).isEqualTo("Expired 20 Dec 2026")
+        assertThat(label(EXPIRED, "en_GB")).isEqualTo("Expired ${isolated("20 Dec 2026")}")
     }
 
     @Test
     fun theDateIsTheDayInTheZoneGiven() {
         // 23:30 UTC on the 20th is already the 21st in Berlin and still the 20th in New York.
-        assertThat(label(EXPIRED, "en-GB", zone = "Europe/Berlin")).isEqualTo("Expired 21 Dec 2026")
-        assertThat(label(EXPIRED, "en-GB", zone = "America/New_York")).isEqualTo("Expired 20 Dec 2026")
-        assertThat(label(EXPIRED, "en-GB", zone = "No/Such_Zone")).isEqualTo("Expired 20 Dec 2026")
+        assertThat(label(EXPIRED, "en-GB", zone = "Europe/Berlin")).isEqualTo("Expired ${isolated("21 Dec 2026")}")
+        assertThat(label(EXPIRED, "en-GB", zone = "America/New_York")).isEqualTo("Expired ${isolated("20 Dec 2026")}")
+        assertThat(label(EXPIRED, "en-GB", zone = "No/Such_Zone")).isEqualTo("Expired ${isolated("20 Dec 2026")}")
     }
 
     @Test
@@ -41,11 +42,11 @@ class ExpiredWordsTest {
     }
 
     @Test
-    fun theWordAndTheDateAreHeldApartForTheFaceAndJoinedForThePill() {
+    fun theWordAndTheDateAreJoinedWithTheDateInAnIsolate() {
         val words = expiredWords(EXPIRED, PassLocale("en-GB"), "UTC")
 
         assertThat(words).isEqualTo(ExpiredWords("Expired", "20 Dec 2026"))
-        assertThat(words?.onOneLine).isEqualTo("Expired 20 Dec 2026")
+        assertThat(words?.onOneLine).isEqualTo("Expired ${isolated("20 Dec 2026")}")
     }
 
     @Test

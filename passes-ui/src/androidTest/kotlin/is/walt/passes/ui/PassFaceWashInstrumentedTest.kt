@@ -11,6 +11,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -25,7 +28,9 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
@@ -118,6 +123,25 @@ class PassFaceWashInstrumentedTest : PassFaceDeviceTestBase() {
         for ((which, part) in strings + parts.filter { it.first == PassFaceTags.EXPIRED_LABEL }) {
             assertWithMessage(which).that(part.pixels.any { it.isNear(WASH_INK.toArgb()) }).isTrue()
         }
+    }
+
+    @Test
+    fun theLabelStandsAtTheRowsStartInEitherDirection() {
+        show(pass(expirationDate = EXPIRED))
+        val near = with(composeRule.density) { 4.dp.roundToPx() }
+        fun inkedColumns() =
+            captured(composeRule.onNodeWithTag(PassFaceTags.EXPIRED_LABEL)).run {
+                val ink = WASH_INK.toArgb()
+                width to (0 until width).filter { x -> (0 until height).any { y -> at(x, y).isNear(ink) } }
+            }
+
+        val (_, leftToRight) = inkedColumns()
+        assertThat(leftToRight.first()).isAtMost(near)
+
+        direction = LayoutDirection.Rtl
+        composeRule.waitForIdle()
+        val (width, rightToLeft) = inkedColumns()
+        assertThat(rightToLeft.last()).isAtLeast(width - 1 - near)
     }
 
     /** A colour glyph takes no text colour, so issuer text that may hold one is drawn through the ink. */
@@ -323,27 +347,29 @@ class PassFaceWashHostThemeInstrumentedTest {
                 shadow = Shadow(Color.Red, Offset(6f, 6f), blurRadius = 2f),
                 textDecoration = TextDecoration.LineThrough,
                 drawStyle = Stroke(width = 1f),
+                textAlign = TextAlign.End,
             )
-        // One a plain colour as a brush, one a shader: a style can carry either.
-        val shader = Brush.linearGradient(listOf(Color.Red, Color.Red))
-        val type =
-            Typography().run {
-                copy(
-                    labelSmall = labelSmall.merge(loud).copy(brush = SolidColor(Color.Red)),
-                    titleMedium = titleMedium.merge(loud).copy(brush = shader),
-                )
-            }
+        // A plain colour as a brush, then a shader: a style can carry either.
+        var brush by mutableStateOf<Brush>(SolidColor(Color.Red))
         composeRule.setContent {
+            val type = Typography().run { copy(titleMedium = titleMedium.merge(loud).copy(brush = brush)) }
             MaterialTheme(colorScheme = lightColorScheme(surface = HOST_SURFACE), typography = type) {
                 PassesTheme(PassFaceFixtures.semantics) { Box(Modifier.width(337.dp)) { WashedFace() } }
             }
         }
 
-        val label = captured(composeRule.onNodeWithTag(PassFaceTags.EXPIRED_LABEL, useUnmergedTree = true))
+        for (next in listOf(SolidColor(Color.Red), Brush.linearGradient(listOf(Color.Red, Color.Red)))) {
+            brush = next
+            val label = captured(composeRule.onNodeWithTag(PassFaceTags.EXPIRED_LABEL, useUnmergedTree = true))
 
-        assertThat(label.pixels.all { it.isABlendOf(WASH_GROUND.toArgb(), WASH_INK.toArgb()) }).isTrue()
-        // Filled, not outlined: whole strokes of the larger line are in the whole ink.
-        assertThat(label.pixels.count { it.isNear(WASH_INK.toArgb()) }).isAtLeast(SOLID_INK_PIXELS)
+            assertThat(label.pixels.all { it.isABlendOf(WASH_GROUND.toArgb(), WASH_INK.toArgb()) }).isTrue()
+            // Filled, not outlined: whole strokes are in the whole ink.
+            assertThat(label.pixels.count { it.isNear(WASH_INK.toArgb()) }).isAtLeast(SOLID_INK_PIXELS)
+            // At the row's start, whatever alignment the host's style carries.
+            val start = with(composeRule.density) { 4.dp.roundToPx() }
+            val atTheStart = (0 until label.height).flatMap { y -> (0..start).map { x -> label.at(x, y) } }
+            assertThat(atTheStart.any { it.isNear(WASH_INK.toArgb()) }).isTrue()
+        }
     }
 
     @Composable
