@@ -148,9 +148,9 @@ type scale. With one (ADR 0003, display face):
  *
  * An expired or voided pass is washed (ADR 0003, face amendment): the face takes the
  * host's wash ground and wash ink in place of the pass's colours, draws no background
- * image and its other images without their colours, and gives the first header
- * field's slot, or the header's end, to the kernel's label: "Expired" over the date,
- * or "Voided". The code panel and the badge are as on any face.
+ * image and its other images without their colours, and has the kernel's label as its
+ * first row, above the header: "Expired" and the date, or "Voided". The header is laid
+ * out as on a current pass; the code panel and the badge are as on any face.
  */
 @Composable
 public fun PassFront(
@@ -234,8 +234,8 @@ draw it, and a host that lists a pass's fields in its own rows calls it with the
 locale, the device's zone and the current time, so its rows print what the face prints.
 It applies the field's `FieldValueStyle` on Android's ICU and never throws:
 
-- Date keys apply to an ISO 8601 date-time with an offset, such as
-  `2026-12-04T19:30-05:00`. It shows in `timeZoneId`, an IANA id such as
+- Date keys apply to an ISO 8601 date-time with an offset and a year from 1 to 9999, such
+  as `2026-12-04T19:30-05:00`. It shows in `timeZoneId`, an IANA id such as
   `java.util.TimeZone.getDefault().id`, or as its own wall time when the field ignores
   time zones or the id is unknown; a long or full time then names no zone. A relative
   date counts days from `nowEpochMillis`.

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,6 +18,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -60,6 +62,23 @@ internal object PassFaceTags {
     const val FOOTER = "pass-face-footer"
     const val CODE_PANEL = "pass-face-code-panel"
     const val FOOT = "pass-face-foot"
+}
+
+/**
+ * The kernel's label on a washed face, on a row of its own over the header, so no issuer text stands beside it. It
+ * wraps where the face is narrower than it: it is never cut.
+ */
+@Composable
+internal fun ExpiredLabel(words: ExpiredWords, ink: Color) {
+    // The host's type, but no paint of the host's: not a style's own, nor a selection's highlight.
+    DisableSelection {
+        Text(
+            text = words.onOneLine,
+            style = MaterialTheme.typography.titleMedium.plainIn(ink),
+            textAlign = TextAlign.Start,
+            modifier = Modifier.fillMaxWidth().testTag(PassFaceTags.EXPIRED_LABEL),
+        )
+    }
 }
 
 /**
@@ -200,7 +219,7 @@ private fun TextAlign.toHorizontal(): Alignment.Horizontal =
 
 internal val FIELD_GAP = 16.dp
 
-/** Between the face's rows: header, name line, badge and each row of fields. */
+/** Between the face's rows: a washed face's label, header, name line, badge and each row of fields. */
 internal val FACE_ROW_GAP = 12.dp
 
 // Less than the row gap above and below, and than the 10 dp or more between columns.

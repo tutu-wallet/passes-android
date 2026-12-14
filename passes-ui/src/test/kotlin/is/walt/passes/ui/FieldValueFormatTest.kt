@@ -214,6 +214,19 @@ class FieldValueFormatTest {
         for (value in raw) assertWithMessage(value).that(format(value, mediumShort, "en-US")).isEqualTo(value)
     }
 
+    /** A calendar that counts years up from its first takes 0.4 s on a year in the millions. */
+    @Test
+    fun aYearNoTicketHasStaysRaw() {
+        val date = style(date = DateStyle.Medium)
+        val years = listOf("+10000", "+5000000", "0000", "-0001")
+        for (value in years.map { "$it-06-01T00:00Z" }) {
+            assertWithMessage(value).that(format(value, date, "ar-SA-u-ca-islamic-umalqura")).isEqualTo(value)
+        }
+        assertThat(format("9999-06-01T12:00Z", date, "en-US")).isEqualTo("Jun 1, 9999")
+        // An offset can carry the instant a day past the bound, which costs nothing.
+        assertThat(format("9999-12-31T23:59-18:00", date, "en-US")).isEqualTo("Jan 1, 10000")
+    }
+
     @Test
     fun bothDateStylesNoneLeaveTheValueRaw() {
         val none = FieldValueStyle(isRelative = true, ignoresTimeZone = true)

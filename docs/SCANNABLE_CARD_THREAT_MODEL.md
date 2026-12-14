@@ -92,14 +92,15 @@ consumer's list is permitted strictly when all five hold:
 4. No list item draws artifact imagery (issuer artwork, document page, image or code),
    with two exceptions: a pkpass item's pass tile and a document item's document tile.
    A pass tile may show one image from the pass file, on the pass file's
-   `backgroundColor`, on the item's class or user colour, or, while the host has no
-   `backgroundColor` from the file, on a palette tint (the colour concession below).
+   `backgroundColor`, on the item's class or user colour, on a wash of the host's while
+   the pass is expired or voided, or, while the host has no `backgroundColor` from the
+   file, on a palette tint (both in the colour concession below).
    Those pixels and the file's colour are the issuer's and can imitate any mark the host
    draws, so the exception is bound:
    - The image, and the colour when it is the file's, are taken from the pass file
      alone and are the same for every signature status. Showing or withholding them by
      verification outcome would make them a verified affordance (condition 1). A
-     palette tint is the same for every signature status too.
+     palette tint and the wash are the same for every signature status too.
    - The pass tile has a host-fixed size and position, the same on every pkpass item.
      No pixel or colour from the pass file, or derived from it, reaches outside it.
    - The pass mark, the item's text (issuer text included) and its controls sit on the
@@ -255,6 +256,9 @@ tests are expected to pin that:
   renders the same palette tint at every signature status, passes with one
   `organizationName` and different `serialNumber`s do not all take one tint, and the
   tint paints nothing outside the pass tile;
+- where the consumer draws the expired wash, an expired or voided pass's item says so in
+  host words outside its tile, issuer text of any length neither truncates, displaces
+  nor covers those words, and its tile is the same at every signature status;
 - every user-created and document item shows its class label and speaks its class,
   and supplied text of any length or glyph height neither moves nor covers the label;
 - every pkpass item shows the pass mark with host surface between it and any pass
@@ -271,7 +275,7 @@ tests are expected to pin that:
 
 ### C1 / C2 concession: colour carries no trust meaning, for any class
 
-The colour of an item's face or pass tile has one of three sources, and none depends
+The colour of an item's face or pass tile has one of four sources, and none depends
 on signature status:
 
 - **Class colour.** A consumer may colour any item by artifact class and let the user
@@ -300,6 +304,12 @@ on signature status:
   identity, not the signing identity. The tint is chosen by content the pass file
   supplies, so it counts as derived from the file: it stays inside that pass's pass tile
   and colours no mark, text or surface of the host.
+- **Expired wash.** The pass tile of an expired or voided pass may take a wash, one
+  colour of the host's that is the same for every such pass, in place of any of the
+  others, a colour the user picked included. It depends on the pass's expiry and
+  `voided` flag alone, never on signature status. The image on it may keep its own
+  colours: the state is stated in the item's text, in host words, never by the wash
+  alone (condition 4).
 
 **The verified-band confusion class is closed on these premises.** It does not rest on
 "a user-created artifact cannot wear the chrome a signed pass wears," since no item
@@ -360,15 +370,16 @@ on every kernel composable.
 
 **Bound of this row.** Granted: a consumer-chosen face tint on the two detail surfaces,
 the consumer's freedom to colour its own list items by class or user choice, the pass
-file's `backgroundColor` on that pass's pass tile, and a palette tint on a pass tile
-without it. Not granted (each amends this document): an item colour, face tint or pass
-tile colour chosen or varied by signature status, verification outcome or signing
-identity, in the kernel or on a consumer's list; one chosen or varied by an identity the
-pass file claims, except a palette tint on that pass's pass tile, picked as the colour
-concession states; a colour from a pass file, or derived from one, outside `PassFront`
-and that pass's pass tile; a colour field on the scannable card or document models or
-their storage tables; a `faceTint`, or any colour parameter, reaching the code panel
-or page render. The document-side mirror is ADR 0005 D1.C.
+file's `backgroundColor` on that pass's pass tile, a palette tint on a pass tile without
+it, and the expired wash on the pass tile of an expired or voided pass. Not granted
+(each amends this document): an item colour, face tint or pass tile colour chosen or
+varied by signature status, verification outcome or signing identity, in the kernel or
+on a consumer's list; one chosen or varied by an identity the pass file claims, except a
+palette tint on that pass's pass tile, picked as the colour concession states; a colour
+from a pass file, or derived from one, outside `PassFront` and that pass's pass tile; a
+colour field on the scannable card or document models or their storage tables; a
+`faceTint`, or any colour parameter, reaching the code panel or page render. The
+document-side mirror is ADR 0005 D1.C.
 
 ### C2: the host "Pass type" row (detail surface)
 

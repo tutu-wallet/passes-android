@@ -29,6 +29,7 @@ import `is`.walt.passes.core.lookupOrSelf
 import `is`.walt.passes.core.resolveLocalizedStrings
 import `is`.walt.passes.ui.internal.CARD_PADDING
 import `is`.walt.passes.ui.internal.CARD_RADIUS
+import `is`.walt.passes.ui.internal.ExpiredLabel
 import `is`.walt.passes.ui.internal.FACE_ROW_GAP
 import `is`.walt.passes.ui.internal.FieldValueContext
 import `is`.walt.passes.ui.internal.INK_MASK_SOURCE
@@ -112,8 +113,8 @@ public fun PassFront(
 }
 
 /**
- * Header, the signed name on a line of its own, the badge under it, the style's fields, a boarding pass's footer, then
- * the code or a foot.
+ * A washed face's label, the header, the signed name on a line of its own, the badge under it, the style's fields, a
+ * boarding pass's footer, then the code or a foot.
  */
 @Composable
 private fun PassFace(
@@ -132,6 +133,7 @@ private fun PassFace(
                 .noTallerThan(MAX_FACE_HEIGHT_PX),
             verticalArrangement = Arrangement.spacedBy(FACE_ROW_GAP),
         ) {
+            face.expired?.let { ExpiredLabel(it, face.colors.ink) }
             PassFaceHeader(pass, logoTextToDraw(pass, userLabel), face)
             PassNameLine(pass, userLabel, face)
             if (showSignatureBadge) {

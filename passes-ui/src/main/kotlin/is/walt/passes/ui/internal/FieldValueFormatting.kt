@@ -24,7 +24,7 @@ import java.util.Locale
 
 /**
  * [value] as [style] formats it, or null when the style sets no key or the value does not read as the keys need.
- * A value is bounded in length and digits before ICU sees it, and nothing here throws.
+ * A value is bounded in length, digits and year before ICU sees it, and nothing here throws.
  */
 internal fun formatStyledValue(
     value: String,
@@ -49,7 +49,9 @@ private fun formatDate(
 ): String? {
     val dated = style.dateStyle != DateStyle.None || style.timeStyle != DateStyle.None
     // An offset is required, as PassKit requires a time zone; a date alone or a naked local time stays raw.
-    val parsed = (if (dated) runCatching { OffsetDateTime.parse(value) }.getOrNull() else null) ?: return null
+    val parsed = (if (dated) runCatching { OffsetDateTime.parse(value) }.getOrNull() else null)
+        ?.takeIf { it.year in FORMATTED_YEARS }
+        ?: return null
     // The value's own offset is drawn as its wall time in GMT, so no zone a pass names becomes a cache key.
     val ownOffset = style.ignoresTimeZone || !isKnownZone(timeZoneId)
     val zone = if (ownOffset) GMT else timeZoneId
@@ -243,6 +245,9 @@ private val JSON_NUMBER = Regex("""-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)
 /** Room for any ISO 8601 date-time and most bounded numbers; a longer value stays raw. */
 internal const val MAX_STYLED_VALUE_CHARS = 64
 private const val MAX_NUMBER_DIGITS = 34
+
+// ICU's Umm al-Qura calendar finds a year by counting up to it, which takes 0.4 s for the largest one.
+private val FORMATTED_YEARS = 1..9999
 
 /** Every format one locale can need, in the device zone and GMT, so a pass's styles alone cannot evict one. */
 private const val MAX_CACHED_FORMATTERS = 64
