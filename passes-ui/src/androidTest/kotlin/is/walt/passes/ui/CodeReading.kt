@@ -24,11 +24,16 @@ internal fun decoded(capture: Capture): Pair<BarcodeFormat, String>? {
     }
 }
 
-/** The white [view] holds on the narrower side of its code, in that code's own modules. */
+/**
+ * The white [view] paints on the narrower side of its code, in that code's own modules. Black at the view's edges is
+ * the page behind it, where a code that keeps its shape does not fill the view.
+ */
 internal fun whiteModulesBeside(view: Capture, format: ScannableFormat, payload: String): Float {
-    val dark = (0 until view.width).filter { x -> (0 until view.height).any { y -> view.at(x, y).isDark() } }
+    val rows = (0 until view.height).filter { y -> (0 until view.width).any { x -> !view.at(x, y).isDark() } }
+    val painted = (0 until view.width).filter { x -> rows.any { y -> !view.at(x, y).isDark() } }
+    val dark = (painted.first()..painted.last()).filter { x -> rows.any { y -> view.at(x, y).isDark() } }
     val module = (dark.last() - dark.first() + 1f) / darkModules(format, payload)
-    return minOf(dark.first(), view.width - 1 - dark.last()) / module
+    return minOf(dark.first() - painted.first(), painted.last() - dark.last()) / module
 }
 
 /** From the first dark column to the last, in modules. */

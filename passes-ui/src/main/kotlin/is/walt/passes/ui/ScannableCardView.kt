@@ -22,8 +22,8 @@ import `is`.walt.passes.ui.internal.barcodeContentScale
 import `is`.walt.passes.ui.internal.toBitmapWithQuietZone
 
 /**
- * [card]'s code alone, described by its label, at [BarcodeView]'s minimum sizes, the white its symbology asks for
- * beside it included. An encoder failure renders a described blank of the same size.
+ * [card]'s code alone, described by its label, never under a size a gate scanner reads, which includes the white its
+ * symbology asks for beside it. An encoder failure renders a described blank of the same size.
  */
 @Composable
 public fun ScannableCardView(

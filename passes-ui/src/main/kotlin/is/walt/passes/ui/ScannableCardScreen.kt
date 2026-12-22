@@ -151,7 +151,7 @@ internal fun facePaint(
 internal fun inkOn(tint: Color): Color =
     if (tint.luminance() > INK_FLIP_LUMINANCE) Color.Black else Color.White
 
-/** Panel padding around the code. The scan quiet zone is in the matrix; this is visual. */
+/** Panel padding around the code. The scan quiet zone is in the bitmap; this is visual. */
 private val CODE_QUIET_ZONE = 16.dp
 
 private val SCREEN_MARGIN = 24.dp
