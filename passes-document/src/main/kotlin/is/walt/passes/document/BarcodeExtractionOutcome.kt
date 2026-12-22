@@ -3,8 +3,8 @@ package `is`.walt.passes.document
 import `is`.walt.passes.core.DecodeFailureReason
 
 /**
- * Why an imported image stayed a plain image. No payload here: a boarding pass payload names its passenger,
- * so only [CodeOffer.Found] and, once kept, [DocumentPersist.BarcodedImage] carry one.
+ * Why an imported image stayed a plain image. It carries no payload, since a boarding pass's names its passenger:
+ * one leaves the importer only in [CodeOffer.Found] and once the code is kept.
  */
 public sealed interface BarcodeExtractionOutcome {
     /** The consumer did not ask for a code, so no decode ran: whether the image holds one is unknown. */

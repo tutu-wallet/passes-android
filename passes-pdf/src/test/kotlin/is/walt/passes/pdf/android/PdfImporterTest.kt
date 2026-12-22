@@ -281,6 +281,45 @@ class PdfImporterTest {
         assertThat(result).isEqualTo(PdfImportResult.Rejected(DocumentRejectedKind.StorageHandoffFailed))
     }
 
+    @Test
+    fun aCancelledConfirmIsRethrownAndStoresNothing() = runTest {
+        val thrown =
+            runCatching {
+                importer(sessionFactory = RecordingSessionFactory(binderDrawing(larger = null))).import(
+                    source = PdfImportSource.FileDescriptor(pfdContaining(VALID_PDF_BYTES)),
+                    displayLabel = "scan.pdf",
+                    confirm = { _, _ -> throw CancellationException("the user closed the screen") },
+                    persist = { _, _, _, _ -> error("persist must not run") },
+                )
+            }.exceptionOrNull()
+
+        assertThat(thrown).isInstanceOf(CancellationException::class.java)
+    }
+
+    @Test
+    fun aLargerPageThatCannotBeHeldFallsBackToTheThumbnailsSize() = runTest {
+        val larger = RenderResult.Ok(SharedMemory.create("walt-test-large", 4), 1536, 2048, 1f)
+        val stub = StubThumbnailEncoder()
+        val shortOfMemory =
+            object : ThumbnailEncoder by stub {
+                override fun raster(render: RenderResult.Ok): Bitmap =
+                    if (render.widthPx > DEFAULT_THUMB_W) throw OutOfMemoryError() else stub.raster(render)
+            }
+        val asked = mutableListOf<Int>()
+
+        val factory = RecordingSessionFactory(binderDrawing(larger))
+        val result =
+            importer(sessionFactory = factory, thumbnailEncoder = shortOfMemory).import(
+                source = PdfImportSource.FileDescriptor(pfdContaining(VALID_PDF_BYTES)),
+                displayLabel = "scan.pdf",
+                confirm = { _, preview -> "x".also { asked += preview.width } },
+                persist = { _, _, _, _ -> },
+            )
+
+        assertThat(result).isInstanceOf(PdfImportResult.Imported::class.java)
+        assertThat(asked).containsExactly(DEFAULT_THUMB_W)
+    }
+
     private fun binderDrawing(larger: RenderResult?): StaticBinder {
         val thumbnail = SharedMemory.create("walt-test-confirm", DEFAULT_THUMB_PIXEL_BYTES)
         return StaticBinder(

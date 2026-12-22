@@ -119,10 +119,16 @@ internal class DefaultPdfImporter(
                 is PfdAlloc.Ok -> a.pfd
                 is PfdAlloc.Reject -> return a.result
             }
-        return try {
-            renderAndPersist(pfd, PersistRequest(displayLabel, bytes, confirm, persist), startedAt)
-        } finally {
-            runCatching { pfd.close() }
+        // The renderer and its file are gone before the consumer is called, which may take as long as it likes.
+        val drawn =
+            try {
+                connectAndDraw(pfd, withPreview = confirm != null)
+            } finally {
+                runCatching { pfd.close() }
+            }
+        return when (drawn) {
+            is Drawn.Reject -> rejectAndReport(drawn.kind, startedAt)
+            is Drawn.Ok -> askAndPersist(drawn, PersistRequest(displayLabel, bytes, confirm, persist), startedAt)
         }
     }
 
@@ -161,23 +167,12 @@ internal class DefaultPdfImporter(
         class Reject(val result: PdfImportResult.Rejected) : PfdAlloc
     }
 
-    private suspend fun renderAndPersist(
-        pfd: ParcelFileDescriptor,
-        request: PersistRequest,
-        startedAt: Long,
-    ): PdfImportResult {
+    private suspend fun connectAndDraw(pfd: ParcelFileDescriptor, withPreview: Boolean): Drawn =
         // Bind failure folds to RendererFailed: the same band the bind→probe→render window owns.
-        val session =
-            when (val conn = sessionFactory.connect()) {
-                ConnectResult.BindFailed -> return rejectAndReport(DocumentRejectedKind.RendererFailed, startedAt)
-                is ConnectResult.Connected -> conn.session
-            }
-        // Closed before the consumer is asked, so no sandbox holds the file while the user thinks.
-        return when (val drawn = session.use { draw(it.client, pfd, withPreview = request.confirm != null) }) {
-            is Drawn.Reject -> rejectAndReport(drawn.kind, startedAt)
-            is Drawn.Ok -> askAndPersist(drawn, request, startedAt)
+        when (val conn = sessionFactory.connect()) {
+            ConnectResult.BindFailed -> Drawn.Reject(DocumentRejectedKind.RendererFailed)
+            is ConnectResult.Connected -> conn.session.use { draw(it.client, pfd, withPreview) }
         }
-    }
 
     private sealed interface Drawn {
         class Ok(val pageCount: Int, val thumbnailBytes: ByteArray, val preview: Bitmap?) : Drawn
@@ -203,18 +198,29 @@ internal class DefaultPdfImporter(
                 widthPx = DocumentThumbnailBounds.MAX_WIDTH_PX,
                 heightPx = DocumentThumbnailBounds.MAX_HEIGHT_PX,
             )
-        if (render !is RenderResult.Ok) return Drawn.Reject((render as RenderResult.Rejected).kind)
-        return try {
-            val raster = deps.thumbnailEncoder.raster(render)
-            val thumbnailBytes = deps.thumbnailEncoder.png(raster)
+        val larger: (suspend () -> Bitmap?)? = if (withPreview) suspend { largerPreview(client, pfd) } else null
+        return when (render) {
+            is RenderResult.Rejected -> Drawn.Reject(render.kind)
+            is RenderResult.Ok -> encode(render, pages, larger)
+        }
+    }
+
+    // A cancel is rethrown: folding it to EncoderFailed would hide a parent scope's cancel from it.
+    private suspend fun encode(render: RenderResult.Ok, pages: Int, larger: (suspend () -> Bitmap?)?): Drawn {
+        var raster: Bitmap? = null
+        var preview: Bitmap? = null
+        try {
+            val drawn = deps.thumbnailEncoder.raster(render).also { raster = it }
+            val thumbnailBytes = deps.thumbnailEncoder.png(drawn)
             // A page that cannot be drawn large is asked about at the thumbnail's size, not refused.
-            val preview = if (withPreview) largerPreview(client, pfd) ?: raster else null
-            if (preview !== raster) raster.recycle()
-            Drawn.Ok(pages, thumbnailBytes, preview)
+            if (larger != null) preview = larger() ?: drawn
+            return Drawn.Ok(pages, thumbnailBytes, preview)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
-            Drawn.Reject(DocumentRejectedKind.EncoderFailed)
+            return Drawn.Reject(DocumentRejectedKind.EncoderFailed)
+        } finally {
+            if (preview !== raster) raster?.recycle()
         }
     }
 
@@ -233,14 +239,27 @@ internal class DefaultPdfImporter(
 
     // A throw from the consumer is StorageHandoffFailed, apart from the renderer's own band; a cancel is rethrown.
     private suspend fun askAndPersist(drawn: Drawn.Ok, request: PersistRequest, startedAt: Long): PdfImportResult {
+        // The user's own time over the question is no part of an import's duration.
+        var waited = 0L
         val label =
             runCatching {
-                val chosen = drawn.preview?.let { request.confirm?.invoke(drawn.pageCount, it) } ?: request.displayLabel
+                val chosen =
+                    if (request.confirm == null) {
+                        request.displayLabel
+                    } else {
+                        val preview = checkNotNull(drawn.preview) { "a consumer is asked with a preview" }
+                        val askedAt = deps.now()
+                        try {
+                            request.confirm.invoke(drawn.pageCount, preview)
+                        } finally {
+                            waited = deps.now() - askedAt
+                        }
+                    }
                 request.persist(chosen, request.bytes, drawn.pageCount, drawn.thumbnailBytes)
                 chosen
             }.getOrElse { t ->
                 if (t is CancellationException) throw t
-                return rejectAndReport(DocumentRejectedKind.StorageHandoffFailed, startedAt)
+                return rejectAndReport(DocumentRejectedKind.StorageHandoffFailed, startedAt + waited)
             }
         val doc =
             PdfDocument(
@@ -254,7 +273,7 @@ internal class DefaultPdfImporter(
             DocumentImportSucceededEvent(
                 byteCount = doc.byteCount,
                 pageCount = doc.pageCount,
-                durationMillis = deps.now() - startedAt,
+                durationMillis = deps.now() - startedAt - waited,
             ),
         )
         return PdfImportResult.Imported(doc)

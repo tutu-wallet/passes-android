@@ -45,6 +45,17 @@ class ImageThumbnailInstrumentedTest {
         assertThat(pngSize(persist.thumbnailBytes)).isEqualTo(600 to 800)
     }
 
+    @Test
+    fun aSquarePictureIsScaledIntoThePreviewsBox() {
+        val questions = mutableListOf<DocumentImportQuestion>()
+
+        importImage(width = 2000, height = 2000, questions)
+
+        val preview = questions.single().preview
+        assertThat(preview.width to preview.height).isEqualTo(1536 to 1536)
+        assertThat(preview.getPixel(700, 900)).isEqualTo(Color.GRAY)
+    }
+
     private fun importImage(
         width: Int,
         height: Int,

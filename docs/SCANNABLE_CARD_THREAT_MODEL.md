@@ -1339,7 +1339,8 @@ data enters the system that the type-it-yourself ScannableCard lacks:
 - **A restored composite's code is saved unconfirmed (accepted).** On a wallet-file
   restore nobody is asked: `DocumentImporter.restore` keeps the code the file names where
   the isolated decoder reads the same one from the image. So a file someone else produced
-  can add a composite whose code the user never confirmed, a URI-shaped one included. No
+  can add a composite whose code the user never confirmed, a URI-shaped one included, and
+  one the card validator refuses, which no scan-size surface then draws or reads back. No
   use-time sheet protects Threat 2's victim, the device that scans it. It is the only entry
   point that asks nothing, but the kernel cannot see whether a consumer that answers
   `import` put the question to the user.

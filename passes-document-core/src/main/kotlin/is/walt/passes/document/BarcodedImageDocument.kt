@@ -7,8 +7,8 @@ import `is`.walt.passes.core.ScannableFormat
 public value class BarcodedImageDocumentId(public override val value: String) : DocumentId
 
 /**
- * A stored image plus the code the isolated decoder read from it, kept only if the consumer's import
- * hook accepted that code (ADR 0005 C1). [displayLabel] is the consumer's, never read from the image or code.
+ * A stored image plus the code the isolated decoder read from it, kept only if the consumer's answer or a wallet file
+ * named it (ADR 0005 C1, C3). [displayLabel] is the consumer's, never read from the image or code.
  */
 public data class BarcodedImageDocument(
     public override val id: BarcodedImageDocumentId,

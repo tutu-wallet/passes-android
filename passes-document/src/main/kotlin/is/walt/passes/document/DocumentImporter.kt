@@ -10,7 +10,7 @@ import `is`.walt.passes.core.ScannableFormat
 public interface DocumentImporter {
     /**
      * Asks [confirm] once, then calls [persist] once with what it answered. [lookForCode] has an image read for a code.
-     * Either may throw to stop: a cancellation is rethrown, anything else is StorageHandoffFailed, nothing stored.
+     * Either may throw to stop the import: a cancellation is rethrown, anything else is StorageHandoffFailed.
      */
     public suspend fun import(
         source: DocumentImportSource,

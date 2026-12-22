@@ -24,7 +24,7 @@ internal object PngThumbnailEncoder : ThumbnailEncoder {
             val buffer = render.sharedMemory.mapReadOnly()
             try {
                 val bitmap = Bitmap.createBitmap(render.widthPx, render.heightPx, Bitmap.Config.ARGB_8888)
-                bitmap.copyPixelsFromBuffer(buffer)
+                runCatching { bitmap.copyPixelsFromBuffer(buffer) }.onFailure { bitmap.recycle() }.getOrThrow()
                 return bitmap
             } finally {
                 SharedMemory.unmap(buffer)
