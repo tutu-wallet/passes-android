@@ -380,8 +380,9 @@ detail or scan surface or on a photo confirm (the same threat model, Threat 4).
 For a code off the list, in a size the host picks: a small preview, or the code on a form
 where the user types, scans or edits it, up to the form's full width and before it is
 saved. The bounds are in `docs/SCANNABLE_CARD_THREAT_MODEL.md`, C2: never on a list item,
-none at scan size on a photo confirm, and a form that edits a stored item is reached only
-through that item's detail surface.
+none on a photo confirm that shows the kernel's words, on a form only for a payload the
+card validator accepts, and a form that edits a stored item is reached only through that
+item's detail surface.
 
 ```kotlin
 /**
