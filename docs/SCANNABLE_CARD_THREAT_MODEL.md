@@ -3,7 +3,7 @@
 For the ScannableCard feature, the repository's trust claim ("every
 security-and-privacy-critical behavior Walt makes about pass handling lives in code you
 can read") decomposes into a per-threat enumeration plus six load-bearing controls. One
-of them, C2, and the list and detail concessions under it are held by the consumer, as
+of them, C2, and the concessions under it are held by the consumer, as
 is running C4's gate on every path that saves a card: the kernel documents them and
 cannot enforce them. Each threat lists what it is, the mitigating control, and for
 accepted risks the rationale for accepting the residual exposure. This document
@@ -63,10 +63,10 @@ may also be drawn off the list, only where "a tile off the list" below allows it
 ### C1 / C2 concession: the consumer's list
 
 The kernel draws no list. A consumer presents the artifact classes in a list of its own
-making, built from its own item composables, whether it interleaves the classes or
-keeps each in its own section. A kernel list surface amends this document. An archive,
-or any other view that lists stored items, is such a list and owes the same. The
-consumer's list is permitted strictly when all five hold:
+making, built from its own item composables, whether it interleaves the classes or keeps
+each in its own section. A kernel list surface amends this document. An archive, or
+another in-app view whose items open their detail surfaces, is such a list and owes the
+same; a widget is not one. The consumer's list is permitted strictly when all five hold:
 
 1. No list item of any class carries a signature or verified affordance. The trust
    ladder (a signature badge on pkpass detail surfaces, signature status in words on
@@ -288,7 +288,10 @@ pass tile or document tile:
 Every entry on either meets conditions 1 to 4 of the consumer list concession as a list
 item does, the class label and the pass mark included. The size and position condition 4
 fixes for a tile are the surface's own there, the same for every entry of a class. The
-colour concession below holds for the tile as it does on the list.
+colour concession below holds for the tile as it does on the list. A bundle confirm
+shows no pass's face, so it is no import surface, and by condition 1 its rows state no
+status, as a list item states none. What the host says of the bundle as a whole, off the
+rows, is not bounded here.
 
 **Why condition 5 is not asked.** It makes a list item lead to a surface that states
 what the item is. Neither surface is a way into an entry: nothing on an entry there
@@ -296,25 +299,28 @@ opens it. Each names what is already shown elsewhere. A removal sheet names an e
 the list, which meets all five; a bundle confirm names what the file holds, and each
 pass it saves becomes a list item that meets all five.
 
-**Bounds of each.**
+**Bounds.** On both, supplied text is bidi-isolated and clipped to its own lines, and
+neither covers nor displaces the question or its answers. The question itself carries
+none: a name joined to it could change what it asks.
 
 - *Removal sheet.* It is a window of its own, over the surface it was opened from. Over
   a pkpass detail surface it is no part of that surface, as a notice is not (signature
   status concession below), so bound (d) there, which keeps pass images off the surface
-  outside the face, does not reach it. Supplied text on it is bidi-isolated and clipped
-  to its own lines, and neither covers nor displaces the question or its answers. Where
-  the tile draws from a `PassImageCache`, the sheet counts as a row of the item when the
-  host clears the cache after a deletion (`passes-ui/TRUST_CLAIMS.md` section 6).
-- *Bundle confirm.* The tile takes a colour as a pass tile does, and no image. The user
-  has accepted nothing yet, and a bundle may hold many passes (`BundleConfig`): an image
-  on each row would decode one from every pass they scroll past before they answer.
+  outside the face, does not reach it. A pass's user label shows on it only as ADR 0007
+  D6 allows. Where the tile draws from a `PassImageCache`, the sheet counts as a row of
+  the item when the host clears the cache after a deletion (`passes-ui/TRUST_CLAIMS.md`
+  section 6).
+- *Bundle confirm.* Every pass it would save has a row, so none is added or replaced
+  unnamed. The tile takes a colour as a pass tile does, and no image. The user has
+  accepted nothing yet, and a bundle may hold many passes (`BundleConfig`): an image on
+  each row would decode one from every pass they scroll past before they answer.
 
 **Accepted residual risk.** On a bundle confirm a pass can wear a known issuer's name
-and colour while the user decides, with no status in view and nothing to open that
+and colour while the user decides, with no status on its row and nothing to open that
 states one. Its text could already do so, and a pass added in bulk need never show its
-status in view (signature status concession below); the colour makes the likeness closer.
-A removal sheet shows an entry as the list does, so an entry made to look like another
-can be removed in its place, as it could be from the list.
+status in view (signature status concession below); the colour makes the likeness
+closer. A removal sheet shows an entry as the list does, so an entry made to look like
+another can be removed in its place, as it could be from the list.
 
 Any other surface that draws a tile, or an entry there that opens something, amends this
 document. The kernel cannot see either surface, so the consumer is expected to pin with
@@ -325,10 +331,14 @@ its own tests that:
 - one pass file, carrying an image and a background colour, gives the same removal sheet
   and the same row on a bundle confirm at every signature status, with no signature or
   verified affordance on either;
-- every row of a bundle confirm carries the pass mark, no image from the file is decoded
-  for it, and nothing on it opens anything;
-- supplied text of any length or glyph height leaves the question and the answers of a
-  removal sheet whole and in place;
+- a bundle confirm has a row for every pass it would save, each carries the pass mark,
+  no image from the file is decoded for it, and nothing on it opens anything;
+- supplied text of any length or glyph height, or carrying bidi controls, leaves the
+  question and the answers of either surface whole and in place;
+- once a removed entry's row and its removal sheet have both left the screen, the cache
+  the tile drew from has been cleared;
+- on both, a tile's image decodes only through `BoundedImage`, a document's is its
+  stored thumbnail, and no colour or pixel from a pass file paints outside a tile;
 - opening and closing a removal sheet over a detail surface leaves nothing of it on that
   surface.
 
@@ -634,9 +644,9 @@ An import surface, a confirm that shows the face of a pass about to be saved, is
 covered. One that shows no badge states the status in words on the same screen, without
 interaction, under ADR 0003 D5: the words `signatureStatusWords` returns for the status
 parsed from that file and the user's locale. A host never routes a pass, by its status,
-to a save path that does not state the status in words without interaction. What may
-stand beside those words, and what a surface that shows a pass straight after its save
-owes, are the next section's.
+to a save path that does not state the status in words, without interaction, before the
+save. What may stand beside those words, and what a surface that shows a pass straight
+after its save owes, are the next section's.
 
 Dropping a bound amends this document. The kernel cannot see the host's chrome, so the
 host is expected to pin the bounds with its own tests:
@@ -663,7 +673,7 @@ host is expected to pin the bounds with its own tests:
 - an import surface that shows no badge states the status parsed from the file, in the
   kernel's words for the user's locale, without interaction;
 - for each status, an import reaches the same save path, or one that states the status
-  in words without interaction.
+  in words, without interaction, before the save.
 
 ### C1 / C2 concession: the status words on an import surface and straight after a save
 
@@ -672,75 +682,99 @@ off and state its signature status in words in view: an import surface, where th
 is not saved yet, and an *after-save surface*, which shows a pass straight after it was
 saved. On both, the words are what `signatureStatusWords` returns, drawn as bound (b) of
 the signature status concession above has them, apart from the control the next
-paragraphs allow.
+paragraphs allow, and three bounds hold:
 
-**An explanation beside the words, on an import surface.** The host may set a control
-beside the words that opens an explanation of them in a window of its own. The words and
-the control's icon may be one control. It is allowed on these bounds:
+- The words are in view without interaction or scrolling, above the face or where its
+  height cannot move them: a pass's own text decides how tall its face is.
+- Supplied text outside the face is bidi-isolated and clipped to its own lines, and
+  neither covers nor displaces the words or the answers.
+- Apart from the words, nothing the host writes reads as verified, and it draws no tick,
+  shield, seal or other mark of approval anywhere on the surface or in a window opened
+  from it. The caption of `PassImportConfirm` is the kernel's own.
 
-- The words stay whole, in view without interaction. They are one spoken node, whose
-  text is the words and nothing else: the icon is silent, and what a tap does is said as
-  the node's action, not joined to the words.
-- The icon says that there is more to read. It is no tick, shield, seal or other mark of
-  approval, and it looks the same wherever it shows.
-- The explanation adds to the words and never replaces, softens or contradicts them. It
-  is the host's sentence, the same at every status that has the control, so it maps no
-  status to words of the host's, and it carries no text or image from the file.
+**An explanation beside the words.** The host may set a control beside the words that
+opens an explanation of them in a window of its own. The words and the control's icon
+may be one control. It is allowed on these bounds:
+
+- The words stay whole and in view, as one spoken node whose text is the words and
+  nothing else. Where the words are the control, the icon is silent and what a tap does
+  is said as the node's action. An icon that is a control of its own is a node of its
+  own, whose label says that there is more to read and names no status.
+- The icon says that there is more to read, and looks the same wherever it shows.
+- The explanation adds to the words and never replaces, softens or contradicts them,
+  which review holds and no test can. It is the host's sentence, the same at every
+  status that has the control, so it tells no unverified status from another, and it
+  carries no text or image from the file. It never says or implies that a pass comes
+  from the organisation it names: no status establishes that (`SECURITY.md`, Known
+  residuals).
 - Opening or closing it answers nothing: the pass is neither saved nor declined.
 
-The control may show on the confirm of an unverified pass and not on a verified one's.
-On a detail surface that difference is forbidden (bound (c) above), because the words may
-be folded there and the layout would then state a status without them. On an import
-surface the words are in view at every status, so the difference says nothing they do
-not, and confirms may already differ by status there (ADR 0003 D5). The confirm of a
-verified pass draws nothing in the control's place: its words stand beside no mark, as at
-every status.
+On an import surface the control shows at every unverified status or at none, and never
+on a verified pass's confirm. On a detail surface that difference is forbidden (bound
+(c) above), because the words may be folded there and the layout would then state a
+status without them. On an import surface the words are in view at every status, so the
+difference says nothing they do not, and confirms may already differ by status there
+(ADR 0003 D5). The confirm of a verified pass draws nothing in the control's place: its
+words stand beside no mark of approval, as at every status.
 
 A user who never opens the explanation meets the kernel's words alone, which is all an
 import surface owed before.
 
-**A pass shown straight after its save.** A save that asked nothing first may be followed
-by an after-save surface. It is not an import surface, since the pass is stored, nor a
-detail surface: it has no Details section or "Signature" row, and nothing opens it again
-later. A host need not have one. A host that does holds these bounds:
+**A pass shown straight after its save.** A host may follow a save with an after-save
+surface. It is not an import surface, since the pass is stored, nor a detail surface: it
+has no Details section or "Signature" row, and nothing opens it again later. A host need
+not have one. Its words come too late to count for the routing rule above: whether a
+save asks first is the same at every status, or every path states the status before the
+save. A host that has the surface holds these bounds:
 
 - It is entered only straight after the save, on the pass that save stored, never from
   the list and never from a link, shortcut, widget, notification or exported intent that
-  names a stored pass.
-- It states the status stored for the pass in the words, above the face and in view
-  without interaction or scrolling, at every status.
+  names a stored pass. A save that stored more than one pass has none: one pass's status
+  would speak for the rest.
+- It states the status stored for the pass in the words, above the face, at every
+  status.
 - Nothing else on it is keyed to the status: whether it shows, its title, layout, icons,
-  controls and announcements are the same at every status. An explanation control, if it
-  has one, shows at every status with one text.
-- Apart from the words, nothing the host writes there reads as verified. It draws no
-  tick, shield, seal or other mark of approval, not even one that means only "saved":
-  that is said in words.
+  controls and announcements, and the colour and style of the words, are the same at
+  every status. An explanation control, if it has one, holds the bounds above and shows
+  at every status, with one text that is true at each.
+- The ban on marks of approval covers one that means only "saved": that is said in
+  words.
 - Outside the face it shows no text or image from the pass.
-- It passes `PassFront` no `PassImageCache` that outlives it.
-- It leads only to that pass's detail surface or out.
+- It passes `PassFront` no `PassImageCache`, or one it creates and drops with itself.
+  The user may delete the pass from the next surface, and a cache of this one's would
+  keep its images past the clear that follows.
+- It leads only to that pass's detail surface or out. Only the user closes it, and
+  leaving it either way ends it: going back from the detail surface does not reach it.
 
 It informs and asks nothing. It comes after the save, so a user who does not like what
 the words say can only delete the pass, and an earlier pass the save replaced is already
-gone (signature status concession above). The face can depict a verified affordance on it
-as on any surface; the words in view above it are what contradicts that.
+gone (signature status concession above). The face can depict a verified affordance on
+it as on any surface; the words above it are what contradicts that, and they may leave
+the screen once the user scrolls down a tall face.
 
 Dropping a bound amends this document. The kernel cannot see the host's chrome, so the
 host is expected to pin the bounds with its own tests:
 
 - on an import surface with the control, for each unverified status, the words
-  `signatureStatusWords` returns are whole and in view at twice the font scale, their node
-  speaks them and no other text, and the explanation is the same at each;
-- the confirm of a verified pass shows its words with no icon beside them;
+  `signatureStatusWords` returns are whole and in view at twice the font scale, their
+  node's text is the words alone, its action label apart, and the explanation is the
+  same at each and for any file;
+- on an import surface, the words are whole and in view before any scroll whatever the
+  face's height, and supplied text outside the face, of any length or carrying 99
+  stacked marks on a letter, adds no ink to the words or the answers;
+- the icon is the same at each unverified status, and the confirm of a verified pass
+  shows its words with no icon beside them and no mark of approval anywhere on it;
 - opening and closing the explanation neither saves nor declines the pass;
-- for each `SignatureStatus`, an after-save surface shows the words for the stored status
-  whole and in view above the face before any scroll, whatever the face's height, and one
-  pass file gives the same surface and the same semantics at every status apart from the
-  words;
+- for each `SignatureStatus`, an after-save surface shows the words for the stored
+  status whole and in view above the face before any scroll, whatever the face's height
+  and at twice the font scale, and one pass file gives the same surface and the same
+  semantics at every status apart from the words;
 - no mark of approval and no verified wording of the host's shows on an after-save
-  surface;
-- no entry opens an after-save surface but the save, and it opens nothing but the pass's
-  detail surface;
-- once it has closed, no cache holds the images it drew.
+  surface, and outside the face no text or image from the pass;
+- no entry opens an after-save surface but the save of a single pass, it opens nothing
+  but the pass's detail surface, and back from there does not return to it;
+- the after-save surface passes `PassFront` no cache, or one of its own, never the
+  list's or a detail surface's.
 
 **C3. Input hygiene at the create boundary.** `passes-core` validates
 `ScannableCardCreateInput` for per-format length caps (Code128 ~80 chars, EAN-13 / UPC-A
@@ -1248,7 +1282,7 @@ v2"; each is deliberately absent because it re-opens a threat row above.
 | Control | Pinned by |
 |---------|-----------|
 | C1      | `ScannableCardSurfaceTest.scannableCardDoesNotShareSupertypeWithPass`; storage `PublicApiSurfaceTest` `SCANNABLE_CARDS` assertion (separate table). Consumer list concession: expected consumer-side tests, listed at the end of that concession |
-| C2      | Consumer-side: a test that the details section renders a "Pass type" row, a test that no deep link, shortcut, widget or exported intent opens a detail or scan surface directly, the list tests of the consumer list concession, the tests of the "a tile off the list" concession, the signature row tests of the signature status concession, and those of the section after it on an import surface and an after-save surface. Kernel: `SignatureStatusWordsTest` (the words a host's signature row draws: each status's, the four distinct, English for any other locale, one function of a status and a locale); `scannableCardScreenHasExactlyFourUserVisibleParameters` (the surface's parameter shape); for the panel, `scannableCodePanelHasExactlyThreeUserVisibleParameters` and `scannableCodePanelTakesAValidatedCardAndNoColour`, `ScannableCodePanelTest` (the readback isolated, off without hiding or silencing the code, the label never drawn or spoken, whole at twice the font scale) and, on a device, `ScannableCodePanelInstrumentedTest` (the panel white and its ink black under a dark theme whose colours, content colour, text style and selection highlight all paint in another colour; the readback drawn the same whatever the host's type carries; no ink from stacked marks on the code or outside the panel). Colour row: `ScannableCardTrustSurfaceTest.faceTintDoesNotSuppressLabelOrPayload` (and its dark-tint twin), `codePanelIsLiterallyWhiteNotAThemeTokenOrTheFaceTint`, `inkOnClearsWcagAaAgainstEveryTintIncludingTheWorstCase`, `DocumentFaceTintTest.faceTintLeavesThePageRenderRequestUnchanged`; the shared tint gate by `passes-ui-core`'s `FaceTintTest` |
+| C2      | Consumer-side: a test that the details section renders a "Pass type" row, a test that no deep link, shortcut, widget or exported intent opens a detail or scan surface directly, the list tests of the consumer list concession, the tests of the "a tile off the list" concession, the signature row tests of the signature status concession, and those of the concession on the status words on an import surface and straight after a save. Kernel: `SignatureStatusWordsTest` (the words a host's signature row draws: each status's, the four distinct, English for any other locale, one function of a status and a locale); `scannableCardScreenHasExactlyFourUserVisibleParameters` (the surface's parameter shape); for the panel, `scannableCodePanelHasExactlyThreeUserVisibleParameters` and `scannableCodePanelTakesAValidatedCardAndNoColour`, `ScannableCodePanelTest` (the readback isolated, off without hiding or silencing the code, the label never drawn or spoken, whole at twice the font scale) and, on a device, `ScannableCodePanelInstrumentedTest` (the panel white and its ink black under a dark theme whose colours, content colour, text style and selection highlight all paint in another colour; the readback drawn the same whatever the host's type carries; no ink from stacked marks on the code or outside the panel). Colour row: `ScannableCardTrustSurfaceTest.faceTintDoesNotSuppressLabelOrPayload` (and its dark-tint twin), `codePanelIsLiterallyWhiteNotAThemeTokenOrTheFaceTint`, `inkOnClearsWcagAaAgainstEveryTintIncludingTheWorstCase`, `DocumentFaceTintTest.faceTintLeavesThePageRenderRequestUnchanged`; the shared tint gate by `passes-ui-core`'s `FaceTintTest` |
 | C3      | Consumer-side (expected): a test that the host draws no payload text of its own on a detail or scan surface or on a composite's import confirmation (Threat 4). Kernel: length-cap, charset and Cf/Cc rejection unit tests; `theTwoDimensionalFormatsEncodeAtTheirValidatorCap`, `theTwoDimensionalFormatsRoundTripAtTheirValidatorCap`, `BarcodeEncoderRoundTripTest.nonAsciiPayloadsSurviveOnTheCharsetPinnedFormats`, `BarcodeEncoderCharsetTest`; `noFormatIsDecodeOnly` and `isCreatableAgreesWithWhatTheValidatorAccepts`; byte-capable charset rules in `ScannableFormatConstraintsTest` |
 | C4      | `QrPayloadClassifierTest`, `BarcodeCreateConfirmSheetTest`; consumer-side (expected), tests that a card code `requiresCreateConfirmation` flags is not saved unconfirmed on restore or on a format change, and that a composite's code from the user's own import is shown before it is saved, with the C4 sheet for a flagged one |
 | C5      | Encoder integration test; decode confinement by the isolated-decode tests (`BarcodeDecodeServiceInstrumentedTest`, `YPlaneFrameDecodeTest`); the stored list thumbnail by `ImageThumbnailInstrumentedTest` (fits the 600 x 800 box), `PdfImporterTest` (page 0 requested at 600 x 800) and `BoundedImageDecodeInstrumentedTest.aStoredDocumentThumbnailDecodesAtTileBounds` (PNGs encoded as the importers encode them decode at tile bounds); and, consumer-side, an instrumented composite-import test (no host-process decode of source bytes) and a guard test that no CameraX `ImageCapture` appears in the consumer's `src/main` |
@@ -1260,5 +1294,6 @@ v2"; each is deliberately absent because it re-opens a threat row above.
 - The wallet's payment / HCE surface, unchanged by this feature.
 - The PKPASS / PDF artifact classes, documented in `SECURITY.md` and
   `docs/PDF_THREAT_MODEL.md`, apart from the concessions under C2 on how a pkpass
-  shares a consumer's list and where its detail surface states its signature status.
+  shares a consumer's list, where its tile shows off that list, and where its detail,
+  import and after-save surfaces state its signature status.
 - Encoder performance tuning, which is not a security control.

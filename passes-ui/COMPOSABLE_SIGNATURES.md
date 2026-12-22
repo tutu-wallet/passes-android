@@ -184,7 +184,7 @@ What each optional parameter is for:
 - `imageCache` keeps what the face's own decodes produced or refused, so a face shown
   again draws its images in the first frame. A host that passes one clears it as
   `TRUST_CLAIMS.md` section 6 says. An import surface passes none, and one that shows a
-  pass straight after its save passes none that outlives it.
+  pass straight after its save passes none, or one of its own that it drops.
 
 ## Signature status words
 
