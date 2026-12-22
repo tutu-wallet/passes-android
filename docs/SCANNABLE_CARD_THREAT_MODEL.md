@@ -1105,11 +1105,11 @@ any readback is rendered and before a form can save, so the detail surface never
 receives a payload that could spoof surrounding chrome. The "looks URI-shaped but
 unrecognized scheme" path goes through the same validator. The UI additionally wraps the
 readback in FSI / PDI isolates, as in Threat 3. A photo confirm starts from the
-decoder's reading, which no validator has seen. It offers only a code the validator
-passes (C4), but the kernel cannot see that it was asked, so its words may hold no
-control or format character as such. `codeActionWords` and `BarcodeCreateConfirmSheet`
-write each out as its code point and isolate the rest; an isolate alone would not do,
-since the payload can close it.
+decoder's reading, which `DocumentImporter.import` offers only where the validator passes
+it (C4). `codeActionWords` takes any payload and cannot see that, so its words may hold no
+control or format character as such. It and `BarcodeCreateConfirmSheet` write each out as
+its code point and isolate the rest; an isolate alone would not do, since the payload can
+close it.
 
 Both readbacks take a `ScannableCard`, which only the validator builds, so no parameter
 hands either a payload C3 has not passed. That covers a composite document's code: its
