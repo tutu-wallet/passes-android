@@ -58,10 +58,9 @@ public fun ScannableFormat.isCreatable(): Boolean = this !in ScannableFormatCons
  * asking — a URL, `tel:`, `mailto:`. True for the byte-capable 2D symbologies; the 1D ones
  * hold membership numbers a scanner hands back as text.
  *
- * This is the format half of the C4 create-time confirmation gate in
- * `docs/SCANNABLE_CARD_THREAT_MODEL.md`; [QrPayloadClassifier] is the payload half. Gating on
- * `== Qr` instead would let an Aztec carrying a URL render as a scannable code having never
- * been confirmed.
+ * This is the format half of what control C4 in `docs/SCANNABLE_CARD_THREAT_MODEL.md` has put to
+ * the user before a save; [QrPayloadClassifier] is the payload half. Asking for `== Qr` instead
+ * would let an Aztec carrying a URL be saved without the user having seen it.
  *
  * An exhaustive `when` rather than a set lookup on purpose: a new roster member is a decision
  * someone has to make here, surfaced as a compile error. Deliberately NOT folded into

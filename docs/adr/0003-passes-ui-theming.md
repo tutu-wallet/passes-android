@@ -128,7 +128,7 @@ review refuses one under another name.
 
 ### D6. Telemetry follows the `TelemetryGuard` discipline
 
-`UiTelemetryGuard` mirrors the structural-PII-prevention pattern of `TelemetryGuard` and `StorageTelemetryGuard`: every event method takes enums (`PassType`, `SignatureBand`, `SecurityIntentKind`, `ImageDecodeRejection`, `ParseFailureKind`, `BarcodeCreateKind`) and primitives only, never a `String`, `Pass` or `PassField`. `PublicApiSurfaceTest` fails if a free-form `String` parameter is added to an event method.
+`UiTelemetryGuard` mirrors the structural-PII-prevention pattern of `TelemetryGuard` and `StorageTelemetryGuard`: every event method takes enums (`PassType`, `SignatureBand`, `SecurityIntentKind`, `ImageDecodeRejection`, `ParseFailureKind`) and primitives only, never a `String`, `Pass` or `PassField`. `PublicApiSurfaceTest` fails if a free-form `String` parameter is added to an event method.
 
 Events and the signal each carries:
 
@@ -136,7 +136,7 @@ Events and the signal each carries:
 - `onPassBackOpened(type)`: pass-back-tap rate.
 - `onSecuritySheetShown` / `Confirmed` / `Dismissed(intentKind, type)`: shown is the denominator, confirmed and dismissed the numerators. A spike in dismissals is the phishing signal: users open the sheet and bail.
 - `onImageDecodeRejected(reason)`: refused-image rate, one event each time a `BoundedImage`, or a `PassFront` image slot, showing a refused image starts or restarts its decode effect and gets the refusal, decoded or taken from a `PassImageCache`. A face whose logo and icon are both refused reports both. An image that is only larger than its bounds is downsampled and fires nothing, so a spike means images in the wild that are not PNG, malformed or over their ceiling.
-- `onImportConfirmShown` / `Confirmed` / `Dismissed(type, band)`, `onImportRejected(kind)`, and `onBarcodeCreateGateShown` / `Confirmed` / `Dismissed(kind)`: the import-confirm and barcode-create gates.
+- `onImportConfirmShown` / `Confirmed` / `Dismissed(type, band)` and `onImportRejected(kind)`: the import-confirm gate.
 
 `NoopUiTelemetryGuard` is provided for hosts that have not wired a guard.
 
@@ -385,7 +385,7 @@ The amendment above left the words a host states the band in to the kernel. They
 - A function, not a composable. A host needs the words as text in more than one place: its "Signature" row and an import surface that shows no badge. A composable would draw one of those and leave the other to a mapping of the host's. What it gives up: nothing in the kernel draws the words, so drawing them whole, as one string, beside no mark of approval, stays the host's (bound (b) of the concession).
 - It takes a `SignatureStatus`. No overload takes a `SignatureBand` or words of the host's, so the words follow from the status alone, as the pill does. `SignatureStatusWordsTest` pins that one function and scans the module for another function, property or type declared under the name; a function under another name is for review to refuse ("What is still forbidden" above).
 - The locale is the user's and has no default. A default would hide a host that forgot to pass it once the kernel has more than one language. A host never passes a locale the pass supplies, or one that varies with the status: a pass could then pick a language its reader does not have, while its artwork reads "Verified" in one they do. The kernel cannot tell where a locale came from, so this is the host's to hold (threat model, bound (b)).
-- The words are compiled in, a table per language, not Android string resources. A host resource of the same name replaces a library's string when the app is built, and a resource resolves by the app's configuration, not by the locale the host passes. The strings the kernel already keeps in resources (the create-time confirmation's, a code's spoken name) are unchanged here.
+- The words are compiled in, a table per language, not Android string resources. A host resource of the same name replaces a library's string when the app is built, and a resource resolves by the app's configuration, not by the locale the host passes. The strings the kernel already keeps in resources (a code's spoken name) are unchanged here.
 - English is the only language in the table. A tag is matched by its language, the part before the first `-` or `_`, compared exactly as `Pass.resolveLocalizedStrings` compares a pass's own locales; every other tag gets English. A language whose words differ by script or region, as Chinese's do, reopens that rule. A translation is a trust statement and needs a reader of that language to check that only `AppleVerified` reads as verified, so none ships unreviewed. A test holds every language's four strings distinct.
 - The pill and `PassImportConfirm`'s caption keep their own words. The pill is a short label on the face; the caption is a title over a sentence. A pass's `CertChainIncomplete` therefore reads "Signature unknown" on the pill, "Issuer chain incomplete" on the import caption and "Unverified, certificate not confirmed" in a host's row.
 
