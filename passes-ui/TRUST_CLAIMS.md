@@ -2,7 +2,7 @@
 
 The trust claim that this repository carries is "every security-and-privacy-critical
 behavior Walt makes about pass handling lives in code you can read." For `passes-ui`,
-that decomposes into six surfaces. Each lists what the user sees, the trust claim, and
+that decomposes into seven surfaces. Each lists what the user sees, the trust claim, and
 how tests pin it. Where a surface leaves a control to the host, its section says what
 the host must do.
 
@@ -753,10 +753,65 @@ memory corruption. What a decode costs was measured only for the cases named her
   refusal of a non-positive budget. `ComposableSurfaceLockTest` pins `BoundedImage` to
   six parameters and one declared overload.
 
+## 7. What a code does, in words
+
+**What the user sees.** On the screen that offers to keep the code found in a picture,
+one line beside the choice: "It opens adgang.example", "It joins the Wi-Fi network Guest",
+or the format's name alone, "QR code", for a code with no known action.
+
+**Trust claim.** The line is the kernel's statement of what a phone would do with the code
+about to be saved, read from the payload itself. The payload chooses what is quoted, never
+the sentence. The sentence names the action the code asks for; a phone may ask its user
+before it calls, sends, joins or pays.
+
+- **One source.** `codeActionWords(payload, format, locale)` returns the words, and nothing
+  else in the module does. It classifies the payload itself, so a host passes the decoder's
+  reading and never a kind. A code `requiresCreateConfirmation` does not flag is named by
+  its format and nothing more.
+- **Two parts.** `sentence` is the kernel's, `quoted` is from the payload, or null where the
+  sentence stands alone. `quoted` is inside bidi isolates, with every character that draws
+  nothing written out as its code point (`[U+202E]`), so none reorders the text or ends the
+  isolate. A space stays, and so do the selectors U+FE00 to U+FE0F, which give an emoji its
+  colours and draw nothing after a letter.
+- **A link is stated by the host it opens.** The host is `java.net.URI`'s, in lower case and
+  without a trailing dot: `https://bank.example@evil.example` reads "It opens
+  evil.example". It is read from what stands before the path, so nothing in the path can
+  hide it. Where that parser finds none, as for a name past ASCII or beside a backslash, the
+  whole link is quoted and nothing is guessed.
+- **One name, or all of it.** A number, an address or a payee is quoted alone only where
+  nothing else in the payload can lead elsewhere. A payment with a second way to pay, a
+  contract call, a message with recipients in its query: the whole payload is quoted. A
+  network is named only where the payload has one place a scanner can read the name from,
+  and otherwise has "no clear name".
+- **Only text with an unknown scheme is cut,** between two words, after 48 characters at the
+  most unless its first word is longer, with an ellipsis, and not where it holds `://`. So
+  no number, address or link written without spaces is shortened; one with spaces, such as
+  a phone number in groups, can be. Everything else comes whole, however long.
+- **A Wi-Fi payload is never quoted,** only its network's name, since it holds the password.
+
+The words are compiled in, not string resources, which a host's own resource of the same
+name would replace. English is the only language so far, and any other locale gets it.
+
+What stays with the host, which the kernel cannot enforce: passing the decoder's reading as
+it was read, and the user's locale; drawing and speaking both parts whole, `quoted` clipped
+to a box of its own; offering no code where they do not fit; and writing nothing of its own
+about what the code does (`SCANNABLE_CARD_THREAT_MODEL.md`, C4, with what the words leave
+out).
+
+**How tested.** `CodeActionWordsTest` pins the words of every payload kind, read from the
+sealed type so that a new kind cannot go untested, and of every format; the host stated for
+links with user info, a port, an address, a punycode name, a trailing dot, upper case and a
+path the parser refuses; the whole link for one with no readable host; the whole payload
+where its query can lead elsewhere; what is never cut and how a cut shows; the isolates and
+the hidden characters; the absent password; and that the words come from one function of a
+payload, a format and a locale, with no default. Its source scan finds no other file in the
+module that names the function or its result. `QrPayloadClassifierTest` pins the networks that get no name.
+None can pin what a host draws.
+
 ## Out of scope for `passes-ui`
 
 The trust claim "encrypted at rest" is `passes-storage`'s problem; this module does
 not re-state it. Signature verification and the chain check behind each status are
 `passes-core`'s (`SECURITY.md`); this module displays the result.
 
-This module's contribution to the audit trail is exactly the six surfaces above.
+This module's contribution to the audit trail is exactly the seven surfaces above.

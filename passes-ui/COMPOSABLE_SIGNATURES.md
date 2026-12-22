@@ -200,6 +200,24 @@ locale gets it.
 public fun signatureStatusWords(status: SignatureStatus, locale: PassLocale): String
 ```
 
+## Code action words
+
+Not a composable: the kernel's words for what a code does, for a photo confirm that offers
+to keep the code found in a picture (`TRUST_CLAIMS.md` section 7;
+`docs/SCANNABLE_CARD_THREAT_MODEL.md`, C4). The host passes the payload as the decoder read
+it, and draws and speaks `sentence` and then `quoted`, both whole, the second clipped to a
+box of its own. Where they do not fit it offers no code. A code with no known action has a sentence
+alone, its format's name. A code form shows none of these words.
+
+```kotlin
+public class CodeActionWords {
+    public val sentence: String
+    public val quoted: String?
+}
+
+public fun codeActionWords(payload: String, format: ScannableFormat, locale: PassLocale): CodeActionWords
+```
+
 ## Pass back
 
 ```kotlin
@@ -460,7 +478,7 @@ sheet AND calls `onConfirm`; dismissal closes WITHOUT firing `onConfirm`.
 
 On its way out. A code form, a photo confirm and a format change may each meet C4 of
 `docs/SCANNABLE_CARD_THREAT_MODEL.md` on its own surface; the sheet stays until no host
-raises it and the kernel returns its words as text. `requiresCreateConfirmation` stays.
+raises it. `requiresCreateConfirmation` stays.
 
 ```kotlin
 /**
@@ -617,3 +635,6 @@ security-policy edit, not a refactor:
    Threat 4), except on a format change that newly flags the code, where C4 needs it on.
    No parameter hides the code. What a host's own `modifier` draws over or says about the panel is outside this, as
    on every composable here.
+8. `codeActionWords` takes a payload, a format and a locale, with no overload and no
+   default: no parameter hands it a kind or words of the host's. `CodeActionWords` has no
+   public constructor, and no other public function returns the words.
