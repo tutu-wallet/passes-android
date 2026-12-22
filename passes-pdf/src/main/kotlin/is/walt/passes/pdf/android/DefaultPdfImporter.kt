@@ -2,10 +2,12 @@ package `is`.walt.passes.pdf.android
 
 import android.content.ContentResolver
 import android.content.Context
+import android.graphics.Bitmap
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import `is`.walt.passes.document.DocumentImportFailedEvent
 import `is`.walt.passes.document.DocumentImportSucceededEvent
+import `is`.walt.passes.document.DocumentPreviewBounds
 import `is`.walt.passes.document.DocumentRejectedKind
 import `is`.walt.passes.document.DocumentThumbnailBounds
 import `is`.walt.passes.document.PdfDocument
@@ -34,12 +36,12 @@ import kotlinx.coroutines.CancellationException
  *  3. Header-sniff the first 8 bytes (D4 cover) — before binding the renderer service.
  *  4. Memfd-allocate a fresh [ParcelFileDescriptor] (F.1) — no plaintext on disk.
  *  5. Bind the renderer service, await connection, wrap the binder.
- *  6. Probe → render(page=0) for a smoke thumbnail.
- *  7. Reconstruct the bitmap from SharedMemory, encode as PNG.
- *  8. Hand off to the consumer's `persist` lambda.
+ *  6. Probe → render(page=0) for a smoke thumbnail, and once more, larger, where the consumer is to be asked.
+ *  7. Reconstruct the bitmap from SharedMemory, encode as PNG. Unbind the renderer.
+ *  8. Ask the consumer, where it gave a `confirm`, then hand off to its `persist` lambda.
  *
  * Each step's rejection routes back into the importer's [DocumentRejectedKind] enum;
- * the renderer service is unbound in a `finally` regardless of outcome.
+ * the renderer service is unbound before the consumer is called, and on every rejection.
  *
  * Rejection-arm routing keeps trust bands distinct:
  *
@@ -49,7 +51,7 @@ import kotlinx.coroutines.CancellationException
  *  - [DocumentRejectedKind.EncoderFailed] covers post-render PNG encoding failures
  *    (SharedMemory map / bitmap reconstruction / PNG compress). A spike here is "the
  *    renderer succeeded but our PNG path blew up."
- *  - [DocumentRejectedKind.StorageHandoffFailed] is reserved for `persist` throws.
+ *  - [DocumentRejectedKind.StorageHandoffFailed] is reserved for `confirm` and `persist` throws.
  *    A spike here points the on-call at the consumer's storage layer, not the renderer.
  *
  * [CancellationException] is rethrown from the encode and persist wrap points so a
@@ -99,6 +101,7 @@ internal class DefaultPdfImporter(
     override suspend fun import(
         source: PdfImportSource,
         displayLabel: String,
+        confirm: (suspend (pageCount: Int, preview: Bitmap) -> String)?,
         persist: suspend (label: String, pdfBytes: ByteArray, pageCount: Int, thumbnailBytes: ByteArray) -> Unit,
     ): PdfImportResult {
         val startedAt = deps.now()
@@ -116,10 +119,16 @@ internal class DefaultPdfImporter(
                 is PfdAlloc.Ok -> a.pfd
                 is PfdAlloc.Reject -> return a.result
             }
-        return try {
-            renderAndPersist(pfd, bytes, displayLabel, persist, startedAt)
-        } finally {
-            runCatching { pfd.close() }
+        // The renderer and its file are gone before the consumer is called, which may take as long as it likes.
+        val drawn =
+            try {
+                connectAndDraw(pfd, withPreview = confirm != null)
+            } finally {
+                runCatching { pfd.close() }
+            }
+        return when (drawn) {
+            is Drawn.Reject -> rejectAndReport(drawn.kind, startedAt)
+            is Drawn.Ok -> askAndPersist(drawn, PersistRequest(displayLabel, bytes, confirm, persist), startedAt)
         }
     }
 
@@ -158,43 +167,28 @@ internal class DefaultPdfImporter(
         class Reject(val result: PdfImportResult.Rejected) : PfdAlloc
     }
 
-    private suspend fun renderAndPersist(
-        pfd: ParcelFileDescriptor,
-        bytes: ByteArray,
-        displayLabel: String,
-        persist: suspend (String, ByteArray, Int, ByteArray) -> Unit,
-        startedAt: Long,
-    ): PdfImportResult {
-        // Bind failure folds to RendererFailed: the same band the bind→probe→render window
-        // owns. Pre-consolidation this arrived as a rejecting session whose probe returned
-        // RendererFailed; the explicit arm is the same outcome without the placeholder
-        // session. The session is closed (unbound) in `use` regardless of outcome.
-        val session =
-            when (val conn = sessionFactory.connect()) {
-                ConnectResult.BindFailed -> return rejectAndReport(DocumentRejectedKind.RendererFailed, startedAt)
-                is ConnectResult.Connected -> conn.session
-            }
-        return session.use {
-            renderProbeAndPersist(it.client, pfd, PersistRequest(displayLabel, bytes, persist), startedAt)
+    private suspend fun connectAndDraw(pfd: ParcelFileDescriptor, withPreview: Boolean): Drawn =
+        // Bind failure folds to RendererFailed: the same band the bind→probe→render window owns.
+        when (val conn = sessionFactory.connect()) {
+            ConnectResult.BindFailed -> Drawn.Reject(DocumentRejectedKind.RendererFailed)
+            is ConnectResult.Connected -> conn.session.use { draw(it.client, pfd, withPreview) }
         }
+
+    private sealed interface Drawn {
+        class Ok(val pageCount: Int, val thumbnailBytes: ByteArray, val preview: Bitmap?) : Drawn
+
+        class Reject(val kind: DocumentRejectedKind) : Drawn
     }
 
     /**
      * `@Suppress("ReturnCount")` matches the precedent set by `import` / `materialize`: each
-     * stage (probe, render, encode, persist) is its own short-circuit, and collapsing the
-     * early-exits hides the stage shape behind monadic plumbing whose payoff does not justify
-     * the indirection at this size.
+     * stage (probe, render, encode) is its own short-circuit.
      */
     @Suppress("ReturnCount")
-    private suspend fun renderProbeAndPersist(
-        client: PdfRendererBinder,
-        pfd: ParcelFileDescriptor,
-        request: PersistRequest,
-        startedAt: Long,
-    ): PdfImportResult {
+    private suspend fun draw(client: PdfRendererBinder, pfd: ParcelFileDescriptor, withPreview: Boolean): Drawn {
         val pages =
             when (val probe = client.probe(pfd)) {
-                is ProbeResult.Rejected -> return rejectAndReport(probe.kind, startedAt)
+                is ProbeResult.Rejected -> return Drawn.Reject(probe.kind)
                 is ProbeResult.Ok -> probe.pageCount
             }
         val render =
@@ -204,50 +198,92 @@ internal class DefaultPdfImporter(
                 widthPx = DocumentThumbnailBounds.MAX_WIDTH_PX,
                 heightPx = DocumentThumbnailBounds.MAX_HEIGHT_PX,
             )
-        val thumbnailBytes =
-            when (render) {
-                is RenderResult.Rejected -> return rejectAndReport(render.kind, startedAt)
-                is RenderResult.Ok ->
-                    runCatching { deps.thumbnailEncoder.encode(render) }
-                        .getOrElse { t ->
-                            // CancellationException is part of structured concurrency: catching
-                            // it here would silently convert a parent-scope cancel into an
-                            // EncoderFailed rejection. Rethrow lets the cancellation propagate.
-                            if (t is CancellationException) throw t
-                            return rejectAndReport(DocumentRejectedKind.EncoderFailed, startedAt)
+        val larger: (suspend () -> Bitmap?)? = if (withPreview) suspend { largerPreview(client, pfd) } else null
+        return when (render) {
+            is RenderResult.Rejected -> Drawn.Reject(render.kind)
+            is RenderResult.Ok -> encode(render, pages, larger)
+        }
+    }
+
+    // A cancel is rethrown: folding it to EncoderFailed would hide a parent scope's cancel from it.
+    private suspend fun encode(render: RenderResult.Ok, pages: Int, larger: (suspend () -> Bitmap?)?): Drawn {
+        var raster: Bitmap? = null
+        var preview: Bitmap? = null
+        try {
+            val drawn = deps.thumbnailEncoder.raster(render).also { raster = it }
+            val thumbnailBytes = deps.thumbnailEncoder.png(drawn)
+            // A page that cannot be drawn large is asked about at the thumbnail's size, not refused.
+            if (larger != null) preview = larger() ?: drawn
+            return Drawn.Ok(pages, thumbnailBytes, preview)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            return Drawn.Reject(DocumentRejectedKind.EncoderFailed)
+        } finally {
+            if (preview !== raster) raster?.recycle()
+        }
+    }
+
+    private suspend fun largerPreview(client: PdfRendererBinder, pfd: ParcelFileDescriptor): Bitmap? {
+        val render =
+            client.render(
+                pfd,
+                page = 0,
+                widthPx = DocumentPreviewBounds.SHORT_SIDE_PX,
+                heightPx = DocumentPreviewBounds.LONG_SIDE_PX,
+            )
+        return (render as? RenderResult.Ok)?.let { ok ->
+            runCatching { deps.thumbnailEncoder.raster(ok) }.getOrNull()
+        }
+    }
+
+    // A throw from the consumer is StorageHandoffFailed, apart from the renderer's own band; a cancel is rethrown.
+    private suspend fun askAndPersist(drawn: Drawn.Ok, request: PersistRequest, startedAt: Long): PdfImportResult {
+        // The user's own time over the question is no part of an import's duration.
+        var waited = 0L
+        val label =
+            runCatching {
+                val chosen =
+                    if (request.confirm == null) {
+                        request.displayLabel
+                    } else {
+                        val preview = checkNotNull(drawn.preview) { "a consumer is asked with a preview" }
+                        val askedAt = deps.now()
+                        try {
+                            request.confirm.invoke(drawn.pageCount, preview)
+                        } finally {
+                            waited = deps.now() - askedAt
                         }
-            }
-        // Persist failure routes to StorageHandoffFailed (distinct from RendererFailed): the
-        // consumer's storage layer threw, not the isolated renderer. Splitting the arms gives
-        // the on-call a clean "SQLCipher wedged" vs "PDFium choked" signal. CancellationException
-        // is rethrown so a parent-scope cancel mid-persist surfaces as cancellation.
-        runCatching { request.persist(request.displayLabel, request.bytes, pages, thumbnailBytes) }
-            .getOrElse { t ->
+                    }
+                request.persist(chosen, request.bytes, drawn.pageCount, drawn.thumbnailBytes)
+                chosen
+            }.getOrElse { t ->
                 if (t is CancellationException) throw t
-                return rejectAndReport(DocumentRejectedKind.StorageHandoffFailed, startedAt)
+                return rejectAndReport(DocumentRejectedKind.StorageHandoffFailed, startedAt + waited)
             }
         val doc =
             PdfDocument(
                 id = PdfDocumentId(deps.idGenerator()),
-                displayLabel = request.displayLabel,
+                displayLabel = label,
                 byteCount = request.bytes.size.toLong(),
-                pageCount = pages,
+                pageCount = drawn.pageCount,
                 importedAtEpochMs = System.currentTimeMillis(),
             )
         config.telemetryGuard.onImportSucceeded(
             DocumentImportSucceededEvent(
                 byteCount = doc.byteCount,
                 pageCount = doc.pageCount,
-                durationMillis = deps.now() - startedAt,
+                durationMillis = deps.now() - startedAt - waited,
             ),
         )
         return PdfImportResult.Imported(doc)
     }
 
-    /** Bundles the post-render storage handoff inputs so [renderProbeAndPersist] stays under detekt's parameter cap. */
+    /** What the consumer gave and what it is to store. */
     private class PersistRequest(
         val displayLabel: String,
         val bytes: ByteArray,
+        val confirm: (suspend (Int, Bitmap) -> String)?,
         val persist: suspend (String, ByteArray, Int, ByteArray) -> Unit,
     )
 

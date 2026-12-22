@@ -1,6 +1,7 @@
 package `is`.walt.passes.pdf.android
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.SharedMemory
@@ -67,6 +68,7 @@ class PdfImporterTest {
             // called to materialize the bytes for the renderer.
             source = PdfImportSource.FileDescriptor(pfdContaining(VALID_PDF_BYTES)),
             displayLabel = "irrelevant.pdf",
+            confirm = null,
             persist = { _, _, _, _ -> error("persist must not be invoked on SDK gate") },
         )
 
@@ -91,6 +93,7 @@ class PdfImporterTest {
             importer.import(
                 source = PdfImportSource.FileDescriptor(pfdContaining(nonPdf)),
                 displayLabel = "spoofed.pdf",
+                confirm = null,
                 persist = { _, _, _, _ -> error("persist must not be invoked when header sniff fails") },
             )
 
@@ -111,6 +114,7 @@ class PdfImporterTest {
             importer(sessionFactory = recordingFactory).import(
                 source = PdfImportSource.FileDescriptor(pfdContaining(tinyBytes)),
                 displayLabel = "tiny.pdf",
+                confirm = null,
                 persist = { _, _, _, _ -> error("persist must not run") },
             )
 
@@ -130,6 +134,7 @@ class PdfImporterTest {
             importer(config = cfg, sessionFactory = recordingFactory).import(
                 source = PdfImportSource.FileDescriptor(pfdContaining(oversized)),
                 displayLabel = "big.pdf",
+                confirm = null,
                 persist = { _, _, _, _ -> error("persist must not run for oversized") },
             )
 
@@ -155,6 +160,7 @@ class PdfImporterTest {
                 importer(sessionFactory = factory).import(
                     source = PdfImportSource.FileDescriptor(pfdContaining(VALID_PDF_BYTES)),
                     displayLabel = "x.pdf",
+                    confirm = null,
                     persist = { _, _, _, _ -> error("persist must not run on probe rejection") },
                 )
             assertThat(result).isEqualTo(PdfImportResult.Rejected(kind))
@@ -177,6 +183,7 @@ class PdfImporterTest {
                 importer(sessionFactory = factory).import(
                     source = PdfImportSource.FileDescriptor(pfdContaining(VALID_PDF_BYTES)),
                     displayLabel = "x.pdf",
+                    confirm = null,
                     persist = { _, _, _, _ -> error("persist must not run on render rejection") },
                 )
             assertThat(result).isEqualTo(PdfImportResult.Rejected(kind))
@@ -198,6 +205,7 @@ class PdfImporterTest {
             importer(sessionFactory = factory).import(
                 source = PdfImportSource.FileDescriptor(pfdContaining(VALID_PDF_BYTES)),
                 displayLabel = "boarding.pdf",
+                confirm = null,
                 persist = { label, bytes, pages, thumb ->
                     persists += PersistArgs(label, bytes.size, pages, thumb.size)
                 },
@@ -218,6 +226,110 @@ class PdfImporterTest {
     }
 
     @Test
+    fun aConfirmIsAskedOnceWithALargerPageAfterTheRendererIsUnbound() = runTest {
+        val larger = RenderResult.Ok(SharedMemory.create("walt-test-preview", 4), 1536, 2048, 1f)
+        val binder = binderDrawing(larger)
+        val factory = RecordingSessionFactory(binder)
+        val asked = mutableListOf<Triple<Int, Int, Int>>()
+        val stored = mutableListOf<String>()
+
+        val result =
+            importer(sessionFactory = factory).import(
+                source = PdfImportSource.FileDescriptor(pfdContaining(VALID_PDF_BYTES)),
+                displayLabel = "scan.pdf",
+                confirm = { pages, preview ->
+                    asked += Triple(pages, preview.width, preview.height)
+                    assertThat(factory.lastSession?.closed).isTrue()
+                    assertThat(stored).isEmpty()
+                    "Ticket"
+                },
+                persist = { label, _, _, _ -> stored += label },
+            )
+
+        assertThat(asked).containsExactly(Triple(4, 1536, 2048))
+        assertThat(stored).containsExactly("Ticket")
+        assertThat((result as PdfImportResult.Imported).doc.displayLabel).isEqualTo("Ticket")
+        assertThat(binder.renderRequests).containsExactly(Triple(0, 600, 800), Triple(0, 1536, 2048)).inOrder()
+    }
+
+    @Test
+    fun aPageThatCannotBeDrawnLargeIsAskedAboutAtTheThumbnailsSize() = runTest {
+        val asked = mutableListOf<Pair<Int, Int>>()
+
+        val result =
+            importer(sessionFactory = RecordingSessionFactory(binderDrawing(larger = null))).import(
+                source = PdfImportSource.FileDescriptor(pfdContaining(VALID_PDF_BYTES)),
+                displayLabel = "scan.pdf",
+                confirm = { _, preview -> "x".also { asked += preview.width to preview.height } },
+                persist = { _, _, _, _ -> },
+            )
+
+        assertThat(result).isInstanceOf(PdfImportResult.Imported::class.java)
+        assertThat(asked).containsExactly(DEFAULT_THUMB_W to DEFAULT_THUMB_H)
+    }
+
+    @Test
+    fun aConfirmThatThrowsStoresNothing() = runTest {
+        val result =
+            importer(sessionFactory = RecordingSessionFactory(binderDrawing(larger = null))).import(
+                source = PdfImportSource.FileDescriptor(pfdContaining(VALID_PDF_BYTES)),
+                displayLabel = "scan.pdf",
+                confirm = { _, _ -> error("confirm UI crashed") },
+                persist = { _, _, _, _ -> error("persist must not run") },
+            )
+
+        assertThat(result).isEqualTo(PdfImportResult.Rejected(DocumentRejectedKind.StorageHandoffFailed))
+    }
+
+    @Test
+    fun aCancelledConfirmIsRethrownAndStoresNothing() = runTest {
+        val thrown =
+            runCatching {
+                importer(sessionFactory = RecordingSessionFactory(binderDrawing(larger = null))).import(
+                    source = PdfImportSource.FileDescriptor(pfdContaining(VALID_PDF_BYTES)),
+                    displayLabel = "scan.pdf",
+                    confirm = { _, _ -> throw CancellationException("the user closed the screen") },
+                    persist = { _, _, _, _ -> error("persist must not run") },
+                )
+            }.exceptionOrNull()
+
+        assertThat(thrown).isInstanceOf(CancellationException::class.java)
+    }
+
+    @Test
+    fun aLargerPageThatCannotBeHeldFallsBackToTheThumbnailsSize() = runTest {
+        val larger = RenderResult.Ok(SharedMemory.create("walt-test-large", 4), 1536, 2048, 1f)
+        val stub = StubThumbnailEncoder()
+        val shortOfMemory =
+            object : ThumbnailEncoder by stub {
+                override fun raster(render: RenderResult.Ok): Bitmap =
+                    if (render.widthPx > DEFAULT_THUMB_W) throw OutOfMemoryError() else stub.raster(render)
+            }
+        val asked = mutableListOf<Int>()
+
+        val factory = RecordingSessionFactory(binderDrawing(larger))
+        val result =
+            importer(sessionFactory = factory, thumbnailEncoder = shortOfMemory).import(
+                source = PdfImportSource.FileDescriptor(pfdContaining(VALID_PDF_BYTES)),
+                displayLabel = "scan.pdf",
+                confirm = { _, preview -> "x".also { asked += preview.width } },
+                persist = { _, _, _, _ -> },
+            )
+
+        assertThat(result).isInstanceOf(PdfImportResult.Imported::class.java)
+        assertThat(asked).containsExactly(DEFAULT_THUMB_W)
+    }
+
+    private fun binderDrawing(larger: RenderResult?): StaticBinder {
+        val thumbnail = SharedMemory.create("walt-test-confirm", DEFAULT_THUMB_PIXEL_BYTES)
+        return StaticBinder(
+            probeResult = ProbeResult.Ok(pageCount = 4),
+            renderResult = RenderResult.Ok(thumbnail, DEFAULT_THUMB_W, DEFAULT_THUMB_H, 1f),
+            largerResult = larger ?: RenderResult.Rejected(DocumentRejectedKind.RendererFailed),
+        )
+    }
+
+    @Test
     fun persistThrowFoldsToStorageHandoffFailedAndUnbinds() = runTest {
         val sm = SharedMemory.create("walt-test-persist-throw", DEFAULT_THUMB_PIXEL_BYTES)
         val factory =
@@ -232,6 +344,7 @@ class PdfImporterTest {
             importer(sessionFactory = factory).import(
                 source = PdfImportSource.FileDescriptor(pfdContaining(VALID_PDF_BYTES)),
                 displayLabel = "x.pdf",
+                confirm = null,
                 persist = { _, _, _, _ -> error("downstream storage exploded") },
             )
 
@@ -250,17 +363,15 @@ class PdfImporterTest {
                 ),
             )
         val throwingEncoder =
-            object : ThumbnailEncoder {
-                override fun encode(render: RenderResult.Ok): ByteArray {
-                    runCatching { render.sharedMemory.close() }
-                    error("encoder blew up")
-                }
+            object : ThumbnailEncoder by StubThumbnailEncoder() {
+                override fun png(raster: Bitmap): ByteArray = error("encoder blew up")
             }
 
         val result =
             importer(sessionFactory = factory, thumbnailEncoder = throwingEncoder).import(
                 source = PdfImportSource.FileDescriptor(pfdContaining(VALID_PDF_BYTES)),
                 displayLabel = "x.pdf",
+                confirm = null,
                 persist = { _, _, _, _ -> error("persist must not run on encoder failure") },
             )
 
@@ -284,6 +395,7 @@ class PdfImporterTest {
                 importer(sessionFactory = factory).import(
                     source = PdfImportSource.FileDescriptor(pfdContaining(VALID_PDF_BYTES)),
                     displayLabel = "x.pdf",
+                    confirm = null,
                     persist = { _, _, _, _ -> throw CancellationException("parent scope cancelled") },
                 )
             }.exceptionOrNull()
@@ -306,11 +418,8 @@ class PdfImporterTest {
                 ),
             )
         val cancellingEncoder =
-            object : ThumbnailEncoder {
-                override fun encode(render: RenderResult.Ok): ByteArray {
-                    runCatching { render.sharedMemory.close() }
-                    throw CancellationException("scope cancelled mid-encode")
-                }
+            object : ThumbnailEncoder by StubThumbnailEncoder() {
+                override fun png(raster: Bitmap): ByteArray = throw CancellationException("scope cancelled mid-encode")
             }
 
         val thrown =
@@ -318,6 +427,7 @@ class PdfImporterTest {
                 importer(sessionFactory = factory, thumbnailEncoder = cancellingEncoder).import(
                     source = PdfImportSource.FileDescriptor(pfdContaining(VALID_PDF_BYTES)),
                     displayLabel = "x.pdf",
+                    confirm = null,
                     persist = { _, _, _, _ -> Unit },
                 )
             }.exceptionOrNull()
@@ -337,6 +447,7 @@ class PdfImporterTest {
             importer(sessionFactory = factory).import(
                 source = PdfImportSource.ContentUri(fileUri, context.contentResolver),
                 displayLabel = "x.pdf",
+                confirm = null,
                 persist = { _, _, _, _ -> error("persist must not run for non-content scheme") },
             )
 
@@ -359,6 +470,7 @@ class PdfImporterTest {
             importer(sessionFactory = factory).import(
                 source = PdfImportSource.FileDescriptor(pfdContaining(VALID_PDF_BYTES)),
                 displayLabel = "x.pdf",
+                confirm = null,
                 persist = { _, _, _, _ -> Unit },
             )
             assertThat(factory.lastSession?.closed).isTrue()
@@ -380,6 +492,7 @@ class PdfImporterTest {
         importer(config = cfg, sessionFactory = factory).import(
             source = PdfImportSource.FileDescriptor(pfdContaining(VALID_PDF_BYTES)),
             displayLabel = "x.pdf",
+            confirm = null,
             persist = { _, _, _, _ -> Unit },
         )
 
@@ -394,6 +507,7 @@ class PdfImporterTest {
         importer(config = cfg, sdkInt = 30).import(
             source = PdfImportSource.FileDescriptor(pfdContaining(VALID_PDF_BYTES)),
             displayLabel = "x.pdf",
+            confirm = null,
             persist = { _, _, _, _ -> Unit },
         )
 
@@ -412,6 +526,7 @@ class PdfImporterTest {
         importer(config = cfg, sessionFactory = factory).import(
             source = PdfImportSource.FileDescriptor(pfdContaining(VALID_PDF_BYTES)),
             displayLabel = "x.pdf",
+            confirm = null,
             persist = { _, _, _, _ -> Unit },
         )
 
@@ -435,6 +550,7 @@ class PdfImporterTest {
             importer(sessionFactory = factory).import(
                 source = PdfImportSource.ContentUri(u, context.contentResolver),
                 displayLabel = "from-uri.pdf",
+                confirm = null,
                 persist = { _, bytes, _, _ -> persisted += bytes.size },
             )
 
@@ -546,17 +662,20 @@ class PdfImporterTest {
     private class StubThumbnailEncoder(
         private val bytes: ByteArray = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47),
     ) : ThumbnailEncoder {
-        override fun encode(render: RenderResult.Ok): ByteArray {
+        override fun raster(render: RenderResult.Ok): Bitmap {
             // Close the SharedMemory the same way production does so the test process
             // doesn't leak handles.
             runCatching { render.sharedMemory.close() }
-            return bytes
+            return Bitmap.createBitmap(render.widthPx, render.heightPx, Bitmap.Config.ARGB_8888)
         }
+
+        override fun png(raster: Bitmap): ByteArray = bytes
     }
 
     private class StaticBinder(
         private val probeResult: ProbeResult = ProbeResult.Rejected(DocumentRejectedKind.RendererFailed),
         private val renderResult: RenderResult = RenderResult.Rejected(DocumentRejectedKind.RendererFailed),
+        private val largerResult: RenderResult = RenderResult.Rejected(DocumentRejectedKind.RendererFailed),
     ) : PdfRendererBinder {
         val renderRequests: MutableList<Triple<Int, Int, Int>> = mutableListOf()
 
@@ -568,7 +687,10 @@ class PdfImporterTest {
             widthPx: Int,
             heightPx: Int,
             sourceRect: RenderSourceRect,
-        ): RenderResult = renderResult.also { renderRequests += Triple(page, widthPx, heightPx) }
+        ): RenderResult {
+            renderRequests += Triple(page, widthPx, heightPx)
+            return if (renderRequests.size == 1) renderResult else largerResult
+        }
     }
 
     private class RecordingTelemetry : DocumentTelemetryGuard {

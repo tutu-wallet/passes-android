@@ -27,6 +27,20 @@ class ThumbnailSizeTest {
     }
 }
 
+class PreviewSizeTest {
+    @Test
+    fun aRasterInsideTheBoxKeepsItsSizeEitherWayUp() {
+        assertThat(previewSize(1536, 2048)).isEqualTo(ThumbnailSize(1536, 2048))
+        assertThat(previewSize(2048, 1536)).isEqualTo(ThumbnailSize(2048, 1536))
+        assertThat(previewSize(300, 200)).isEqualTo(ThumbnailSize(300, 200))
+    }
+
+    @Test
+    fun aSquareRasterFitsTheShortSide() {
+        assertThat(previewSize(2048, 2048)).isEqualTo(ThumbnailSize(1536, 1536))
+    }
+}
+
 class ScaleStepsTest {
     @Test
     fun halvesWhileTheHalfStillCoversTheTargetThenScalesOnce() {

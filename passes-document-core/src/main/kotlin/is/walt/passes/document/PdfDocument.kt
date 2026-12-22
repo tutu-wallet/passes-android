@@ -55,7 +55,7 @@ public enum class Provenance {
  *    *post-renderer* failure inside the importer's PNG-encoding step. Distinct from
  *    [RendererFailed] so telemetry can tell "PDFium choked on this file" apart from
  *    "the device ran out of RAM during PNG encoding."
- *  - [StorageHandoffFailed] → the consumer-supplied `persist` callback threw after a
+ *  - [StorageHandoffFailed] → the consumer-supplied `confirm` or `persist` callback threw after a
  *    successful render. Trust band is the storage layer (downstream of this module);
  *    a spike here points the consumer at SQLCipher / DB infra rather than the renderer.
  *

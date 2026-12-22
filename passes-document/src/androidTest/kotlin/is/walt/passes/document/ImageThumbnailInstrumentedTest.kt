@@ -12,7 +12,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
-/** The stored thumbnail of an imported image, through the real sandbox and encoder. */
+/** The stored thumbnail and the preview of an imported image, through the real sandbox and encoder. */
 @RunWith(AndroidJUnit4::class)
 class ImageThumbnailInstrumentedTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
@@ -33,13 +33,45 @@ class ImageThumbnailInstrumentedTest {
         assertThat(pngSize(persist.thumbnailBytes)).isEqualTo(300 to 400)
     }
 
-    private fun importImage(width: Int, height: Int): DocumentPersist.Image {
+    @Test
+    fun theHostIsAskedWithALargerPictureThatStoresNothing() {
+        val questions = mutableListOf<DocumentImportQuestion>()
+
+        val persist = importImage(width = 3000, height = 4000, questions)
+
+        val question = questions.single() as DocumentImportQuestion.Image
+        assertThat(question.preview.width to question.preview.height).isEqualTo(1536 to 2048)
+        assertThat(question.preview.getPixel(700, 900)).isEqualTo(Color.GRAY)
+        assertThat(pngSize(persist.thumbnailBytes)).isEqualTo(600 to 800)
+    }
+
+    @Test
+    fun aSquarePictureIsScaledIntoThePreviewsBox() {
+        val questions = mutableListOf<DocumentImportQuestion>()
+
+        importImage(width = 2000, height = 2000, questions)
+
+        val preview = questions.single().preview
+        assertThat(preview.width to preview.height).isEqualTo(1536 to 1536)
+        assertThat(preview.getPixel(700, 900)).isEqualTo(Color.GRAY)
+    }
+
+    private fun importImage(
+        width: Int,
+        height: Int,
+        questions: MutableList<DocumentImportQuestion> = mutableListOf(),
+    ): DocumentPersist.Image {
         val persisted = mutableListOf<DocumentPersist>()
         val result = pngFd(width, height).use {
             runBlocking {
                 DocumentImporter.create(context).import(
                     source = DocumentImportSource.FileDescriptor(it),
                     displayLabel = "photo.png",
+                    lookForCode = false,
+                    confirm = { question ->
+                        questions += question
+                        DocumentImportAnswer("photo", keepCode = false)
+                    },
                     persist = { p -> persisted += p },
                 )
             }

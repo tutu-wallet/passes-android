@@ -265,8 +265,9 @@ about the contents of an unverified document. The provenance signal (the
 host's class label and "Pass type" row) is the user-facing one, and no
 surface draws a "Verified" pill for a document. Nothing stops the document
 depicting one: a screenshot of a verified pass, this app's own included, on
-its detail surfaces and, at thumbnail size, in its list tile and the window
-that asks whether to remove it (consumer list concession, condition 4, and "a
+its detail surfaces, on the screen that asks what to save, at a phone's width
+and before any row or label stands beside it (ADR 0005 C3, D5.T), and, at
+thumbnail size, in its list tile and the window that asks whether to remove it (consumer list concession, condition 4, and "a
 tile off the list" in `SCANNABLE_CARD_THREAT_MODEL.md`). A code the page
 depicts can also be shown straight from that tile, at thumbnail size. At full
 screen, where a gate scan happens, the kernel shows the document alone, so a

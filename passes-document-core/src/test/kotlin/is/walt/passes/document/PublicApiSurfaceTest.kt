@@ -26,6 +26,14 @@ class PublicApiSurfaceTest {
     }
 
     @Test
+    fun aPreviewIsSharpAcrossAPhoneAndInsideTheRenderCap() {
+        // 411 dp at 3x is 1233 px; the cap is ADR 0005 D7's 4 MP per rendered bitmap.
+        assertThat(DocumentPreviewBounds.SHORT_SIDE_PX).isEqualTo(1536)
+        assertThat(DocumentPreviewBounds.LONG_SIDE_PX).isEqualTo(2048)
+        assertThat(DocumentPreviewBounds.SHORT_SIDE_PX * DocumentPreviewBounds.LONG_SIDE_PX).isAtMost(4 * 1024 * 1024)
+    }
+
+    @Test
     fun pdfImportConfigDefaultGuardIsNoOp() {
         assertThat(PdfImportConfig().telemetryGuard).isSameInstanceAs(DocumentTelemetryGuard.NoOp)
     }

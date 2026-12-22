@@ -8,24 +8,24 @@ import android.os.SharedMemory
 import `is`.walt.passes.pdf.android.RenderResult
 import java.io.ByteArrayOutputStream
 
-/** Encodes a render as the PNG thumbnail BLOB; a seam so importer tests can fake it. */
+/** Turns a render into a bitmap, and a bitmap into the PNG thumbnail BLOB; a seam so importer tests can fake it. */
 internal interface ThumbnailEncoder {
-    fun encode(render: RenderResult.Ok): ByteArray
+    /** The page as rendered, its letterbox bars clear. Closes the render's memory. */
+    fun raster(render: RenderResult.Ok): Bitmap
+
+    /** [raster] laid on white, in place, as PNG. */
+    fun png(raster: Bitmap): ByteArray
 }
 
 internal object PngThumbnailEncoder : ThumbnailEncoder {
-    override fun encode(render: RenderResult.Ok): ByteArray {
+    override fun raster(render: RenderResult.Ok): Bitmap {
         // Close the SharedMemory even if mapReadOnly throws, so the handle never leaks.
         try {
             val buffer = render.sharedMemory.mapReadOnly()
             try {
                 val bitmap = Bitmap.createBitmap(render.widthPx, render.heightPx, Bitmap.Config.ARGB_8888)
-                try {
-                    bitmap.copyPixelsFromBuffer(buffer)
-                    return thumbnailPng(bitmap)
-                } finally {
-                    bitmap.recycle()
-                }
+                runCatching { bitmap.copyPixelsFromBuffer(buffer) }.onFailure { bitmap.recycle() }.getOrThrow()
+                return bitmap
             } finally {
                 SharedMemory.unmap(buffer)
             }
@@ -33,6 +33,8 @@ internal object PngThumbnailEncoder : ThumbnailEncoder {
             render.sharedMemory.close()
         }
     }
+
+    override fun png(raster: Bitmap): ByteArray = thumbnailPng(raster)
 }
 
 /**

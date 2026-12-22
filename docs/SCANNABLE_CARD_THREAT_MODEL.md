@@ -1105,11 +1105,11 @@ any readback is rendered and before a form can save, so the detail surface never
 receives a payload that could spoof surrounding chrome. The "looks URI-shaped but
 unrecognized scheme" path goes through the same validator. The UI additionally wraps the
 readback in FSI / PDI isolates, as in Threat 3. A photo confirm starts from the
-decoder's reading, which no validator has seen. It offers only a code the validator
-passes (C4), but the kernel cannot see that it was asked, so its words may hold no
-control or format character as such. `codeActionWords` and `BarcodeCreateConfirmSheet`
-write each out as its code point and isolate the rest; an isolate alone would not do,
-since the payload can close it.
+decoder's reading, which `DocumentImporter.import` offers only where the validator passes
+it (C4). `codeActionWords` takes any payload and cannot see that, so its words may hold no
+control or format character as such. It and `BarcodeCreateConfirmSheet` write each out as
+its code point and isolate the rest; an isolate alone would not do, since the payload can
+close it.
 
 Both readbacks take a `ScannableCard`, which only the validator builds, so no parameter
 hands either a payload C3 has not passed. That covers a composite document's code: its
@@ -1326,21 +1326,24 @@ data enters the system that the type-it-yourself ScannableCard lacks:
 - **Live auto-detect** decodes in-process but only first-party sensor YUV (no still-image
   codec; C5) and produces a code-only artifact; no image is retained on that path.
 - **On the user's own import, the consumer is expected to offer the decoded code before
-  saving it.** The importer hands the decoded `(payload, format)` to the consumer's
-  `confirmBarcode` hook before anything is saved, for every decoded symbology. The hook
-  can accept or decline that reading but not change it, so the code `DocumentImporter`
-  hands the consumer to save is always the isolated decoder's reading of the image's own
-  pixels. However the picture arrived, a wallet-file restore apart, the consumer offers
-  that code on a photo confirm under C4's bounds. The hook hands over a reading no
-  validator has seen, so the consumer draws none of it as text of its own (Threat 4).
+  saving it.** `DocumentImporter.import` asks the consumer once, before anything is saved,
+  with the picture and the decoded `(payload, format)`, for every decoded symbology. The
+  answer can leave that reading out but not change it, so the code the importer hands the
+  consumer to save is always the isolated decoder's reading of the image's own pixels. The
+  importer offers no code that the card validator refuses or the encoder cannot draw (C4).
+  However the picture arrived, a wallet-file restore apart, the consumer offers the code on
+  a photo confirm under C4's bounds and draws none of it as text of its own (Threat 4).
   Decode is not the trust boundary; that confirm is. A misread, or a code the user did
   not want, is saved when the user does not look: the residual risk C4 records, bounded
   as Threat 9 bounds a typo. Walt is a display device, the POS is the authority.
 - **A restored composite's code is saved unconfirmed (accepted).** On a wallet-file
-  restore the consumer may accept a decoded code without asking the user, so a file
-  someone else produced can add a composite whose code the user never confirmed, a
-  URI-shaped one included. No use-time sheet protects Threat 2's victim, the device that
-  scans it. The kernel cannot tell a hook that asks the user from one that does not.
+  restore nobody is asked: `DocumentImporter.restore` keeps the code the file names where
+  the isolated decoder reads the same one from the image. So a file someone else produced
+  can add a composite whose code the user never confirmed, a URI-shaped one included, and
+  one the card validator refuses, which no scan-size surface then draws or reads back. No
+  use-time sheet protects Threat 2's victim, the device that scans it. It is the only entry
+  point that asks nothing, but the kernel cannot see whether a consumer that answers
+  `import` put the question to the user.
 - **Transient camera stills are swept** to at most one in the consumer's cache; the
   persisted image lives only in SQLCipher (Threats 7, 8 inherited).
 - **The symbology allowlist bounds both sub-threats.** `DECODE_HINTS` pins

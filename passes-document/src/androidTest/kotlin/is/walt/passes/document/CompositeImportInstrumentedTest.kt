@@ -16,27 +16,8 @@ import org.junit.runner.RunWith
 import java.io.File
 
 /**
- * On-device end-to-end for the composite (barcoded-image) artifact arm (wpass-8lu) — the
- * follow-on to the image-document on-device suite (wpass-0jw). This is what only a real device
- * proves: the public [DocumentImporter] facade, with NO test seam, driving the real
- * `memfd` materialization and BOTH isolated services (the `passes-image` decode sandbox for the
- * display raster + the `passes-barcode` decode sandbox for the symbol) across the real bind, and
- * folding the live `BarcodeDecodeResult` onto the right [DocumentImportResult] arm.
- *
- * The isolation invariant under test: the host process never decodes the user-image bytes — the
- * barcode payload is produced inside the permissionless `passes-barcode` sandbox and only
- * `{payload, ScannableFormat}` crosses the binder. (`BarcodeDecodeServiceInstrumentedTest`
- * pins the sandbox's own privilege/surface contracts; here we prove the orchestrator wires it.)
- *
- * Fixtures are generated in-process from `passes-core`'s [BarcodeEncoder] (matrix → scaled
- * [Bitmap] → PNG fd), so the corpus is auditable in source and this module needs no ZXing
- * dependency. The storage write path for [DocumentInsert.BarcodedImage] is the image path plus
- * two TEXT columns and is covered by the JVM/Robolectric round-trip and the v6→v7
- * `SchemaMigrationTest`; this suite focuses on the device-only isolated import.
- *
- * Runs in CI's connected-tests matrix and on a physical device. Not `@Ignore`'d: `./gradlew
- * check` does not run androidTest, so a workstation with no device stays green; only
- * `connectedAndroidTest` / managed-device tasks execute it.
+ * The composite import through the public [DocumentImporter] and both real sandboxes: the app process never decodes
+ * the picture, and gets only `{payload, format}` for its code. Fixtures are drawn from [BarcodeEncoder].
  */
 @RunWith(AndroidJUnit4::class)
 class CompositeImportInstrumentedTest {
@@ -53,7 +34,8 @@ class CompositeImportInstrumentedTest {
                 importer().import(
                     source = DocumentImportSource.FileDescriptor(it),
                     displayLabel = "membership.png",
-                    confirmBarcode = { _, _ -> true },
+                    lookForCode = true,
+                    confirm = { DocumentImportAnswer("card", keepCode = true) },
                     persist = { p -> persisted += p },
                 )
             }
@@ -85,7 +67,8 @@ class CompositeImportInstrumentedTest {
                 importer().import(
                     source = DocumentImportSource.FileDescriptor(it),
                     displayLabel = "card.png",
-                    confirmBarcode = { _, _ -> false },
+                    lookForCode = true,
+                    confirm = { DocumentImportAnswer("card", keepCode = false) },
                     persist = { p -> persisted += p },
                 )
             }
@@ -107,7 +90,8 @@ class CompositeImportInstrumentedTest {
                 importer().import(
                     source = DocumentImportSource.FileDescriptor(it),
                     displayLabel = "photo.png",
-                    confirmBarcode = { _, _ -> true },
+                    lookForCode = true,
+                    confirm = { DocumentImportAnswer("card", keepCode = true) },
                     persist = { p -> persisted += p },
                 )
             }
@@ -115,6 +99,27 @@ class CompositeImportInstrumentedTest {
 
         assertThat(result).isInstanceOf(DocumentImportResult.ImportedImage::class.java)
         assertThat(persisted.single()).isInstanceOf(DocumentPersist.Image::class.java)
+    }
+
+    @Test
+    fun aRestoreKeepsTheCodeTheFileNamesAndNoOther() {
+        val payload = "WALT-RESTORE"
+        val kept = listOf(payload, "ANOTHER").map { named ->
+            val persisted = mutableListOf<DocumentPersist>()
+            pngFd("restore-qr", barcodeBitmap(payload, ScannableFormat.Qr)).use {
+                runBlocking {
+                    importer().restore(
+                        source = DocumentImportSource.FileDescriptor(it),
+                        displayLabel = "card",
+                        expectedCode = ExpectedCode(named, ScannableFormat.Qr),
+                        persist = { p -> persisted += p },
+                    )
+                }
+            }
+            (persisted.single() as? DocumentPersist.BarcodedImage)?.barcodePayload
+        }
+
+        assertThat(kept).containsExactly(payload, null).inOrder()
     }
 
     private fun importer(): DocumentImporter = DocumentImporter.create(context)

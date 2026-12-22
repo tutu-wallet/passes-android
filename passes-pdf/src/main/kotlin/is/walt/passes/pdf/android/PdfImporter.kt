@@ -1,6 +1,8 @@
 package `is`.walt.passes.pdf.android
 
 import android.content.Context
+import android.graphics.Bitmap
+import `is`.walt.passes.document.DocumentPreviewBounds
 import `is`.walt.passes.document.PdfImportConfig
 import `is`.walt.passes.document.PdfImportResult
 
@@ -12,7 +14,7 @@ import `is`.walt.passes.document.PdfImportResult
  *  2. Memfd-backed materialization with a fail-fast size cap (D7, F.1).
  *  3. Magic-byte header sniff before the renderer process is bound (D4 cover).
  *  4. Isolated-process renderer bind (D3) → probe → page-zero render.
- *  5. Storage handoff via a caller-supplied `persist` lambda.
+ *  5. Renderer unbound; the caller's `confirm` question, then storage handoff via its `persist` lambda.
  *  6. Telemetry start / success / failure with enums-and-durations only.
  *
  * Composing those by hand in walt-android would be the parallel-implementation
@@ -29,27 +31,13 @@ import `is`.walt.passes.document.PdfImportResult
  */
 public interface PdfImporter {
     /**
-     * Run the import sequence end-to-end. Returns [PdfImportResult.Imported] on success,
-     * or [PdfImportResult.Rejected] folded onto the [is.walt.passes.document.DocumentRejectedKind]
-     * enum at the first failing step. The renderer service is unbound before this method
-     * returns regardless of outcome.
-     *
-     * [persist] is invoked exactly once on the success path, after the page-zero render
-     * succeeds and before the [PdfImportResult.Imported] arm is constructed. It is never
-     * invoked on a rejection. If [persist] throws (other than `CancellationException`,
-     * which is rethrown to preserve structured concurrency), the import returns
-     * [is.walt.passes.document.DocumentRejectedKind.StorageHandoffFailed] — distinct from
-     * the renderer's own [is.walt.passes.document.DocumentRejectedKind.RendererFailed] so
-     * telemetry can separate "PDFium choked on this file" from "the consumer's storage
-     * layer blew up." Telemetry fires `onImportFailed`.
-     *
-     * [displayLabel] is supplied by the consumer; the importer does not derive it from
-     * the source, because the source's metadata is part of the no-extraction-from-content
-     * discipline (ADR 0005 D4). The label is forwarded verbatim to [persist].
+     * Asks [confirm], if given, once with page 0 inside [DocumentPreviewBounds], for the label to store; then calls
+     * [persist] once. Either may throw to stop the import: a cancel is rethrown, the rest is StorageHandoffFailed.
      */
     public suspend fun import(
         source: PdfImportSource,
         displayLabel: String,
+        confirm: (suspend (pageCount: Int, preview: Bitmap) -> String)?,
         persist: suspend (label: String, pdfBytes: ByteArray, pageCount: Int, thumbnailBytes: ByteArray) -> Unit,
     ): PdfImportResult
 

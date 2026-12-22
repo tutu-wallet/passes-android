@@ -5,7 +5,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.ParcelFileDescriptor
-import android.os.SharedMemory
 import android.os.SystemClock
 import `is`.walt.passes.barcode.android.BarcodeImageDecoder
 import `is`.walt.passes.barcode.android.BarcodeImageSource
@@ -25,11 +24,11 @@ import java.io.InputStream
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 
-/**
- * Persist callback shape the PDF backend ([PdfImporter]) expects: `(label, pdfBytes,
- * pageCount, thumbnailBytes)`. The orchestrator adapts it to the unified [DocumentPersist].
- */
+/** [PdfImporter]'s persist callback, `(label, pdfBytes, pageCount, thumbnailBytes)`, adapted to [DocumentPersist]. */
 internal typealias PdfPersist = suspend (String, ByteArray, Int, ByteArray) -> Unit
+
+/** [PdfImporter]'s question, `(pageCount, preview)`, answered with the label; null where nobody is asked. */
+internal typealias PdfConfirm = suspend (Int, Bitmap) -> String
 
 /**
  * Default [DocumentImporter]. The orchestration is the whole trust contribution and is kept
@@ -57,12 +56,9 @@ internal typealias PdfPersist = suspend (String, ByteArray, Int, ByteArray) -> U
 @Suppress("LongParameterList")
 internal class DefaultDocumentImporter(
     private val config: DocumentImportConfig,
-    private val pdfImport: suspend (ByteArray, String, PdfPersist) -> PdfImportResult,
-    private val imageDecode: suspend (ByteArray, Int) -> ImageDecodeOutcome,
-    // Composite-artifact seam (wpass-8lu): runs the isolated still-image barcode decoder over the
-    // SAME once-read bytes the image decode saw, on its own memfd. Returns the pure
-    // BarcodeDecodeResult; the host never decodes the source bytes. Seam-injected so the
-    // orchestration is unit-tested without a live binder.
+    private val pdfImport: suspend (ByteArray, String, PdfConfirm?, PdfPersist) -> PdfImportResult,
+    private val imageDecode: suspend (ByteArray, Int, Boolean) -> ImageDecodeOutcome,
+    // The isolated still-image barcode decoder, over the same once-read bytes on a memfd of its own.
     private val barcodeExtract: suspend (ByteArray) -> BarcodeDecodeResult,
     // Monotonic clock for telemetry durations only. Must NOT be used for importedAt: the
     // [wallClock] below supplies wall time for the persisted record.
@@ -77,7 +73,32 @@ internal class DefaultDocumentImporter(
     override suspend fun import(
         source: DocumentImportSource,
         displayLabel: String,
-        confirmBarcode: (suspend (payload: String, format: ScannableFormat) -> Boolean)?,
+        lookForCode: Boolean,
+        confirm: suspend (DocumentImportQuestion) -> DocumentImportAnswer,
+        persist: suspend (DocumentPersist) -> Unit,
+    ): DocumentImportResult = route(source, displayLabel, Decider.Host(lookForCode, confirm), persist)
+
+    override suspend fun restore(
+        source: DocumentImportSource,
+        displayLabel: String,
+        expectedCode: ExpectedCode?,
+        persist: suspend (DocumentPersist) -> Unit,
+    ): DocumentImportResult = route(source, displayLabel, Decider.WalletFile(expectedCode), persist)
+
+    /** Who says what is kept: the host, asked once, or the wallet file being restored. */
+    private sealed interface Decider {
+        class Host(
+            val lookForCode: Boolean,
+            val confirm: suspend (DocumentImportQuestion) -> DocumentImportAnswer,
+        ) : Decider
+
+        class WalletFile(val expected: ExpectedCode?) : Decider
+    }
+
+    private suspend fun route(
+        source: DocumentImportSource,
+        displayLabel: String,
+        decider: Decider,
         persist: suspend (DocumentPersist) -> Unit,
     ): DocumentImportResult {
         val bytes = readBounded(source) ?: return DocumentImportResult.Unrecognized
@@ -85,10 +106,10 @@ internal class DefaultDocumentImporter(
         val isPdf = isPdfHeader(bytes)
         val format = if (isPdf) null else sniffImageFormat(bytes)
         return when {
-            isPdf -> if (belowFloor) rejectPdfBelowMemfdFloor() else importPdf(bytes, displayLabel, persist)
+            isPdf -> if (belowFloor) rejectPdfBelowMemfdFloor() else importPdf(bytes, displayLabel, decider, persist)
             format == null -> DocumentImportResult.Unrecognized
             belowFloor -> rejectImageBelowMemfdFloor()
-            else -> importImage(bytes, format, displayLabel, persist, confirmBarcode)
+            else -> importImage(bytes, format, displayLabel, decider, persist)
         }
     }
 
@@ -107,8 +128,15 @@ internal class DefaultDocumentImporter(
     private suspend fun importPdf(
         bytes: ByteArray,
         displayLabel: String,
+        decider: Decider,
         persist: suspend (DocumentPersist) -> Unit,
     ): DocumentImportResult {
+        val byteCount = bytes.size.toLong()
+        val confirm: PdfConfirm? = (decider as? Decider.Host)?.let { host ->
+            { pages, preview ->
+                host.confirm(DocumentImportQuestion.Pdf(displayLabel, byteCount, preview, pages)).label
+            }
+        }
         val adapter: PdfPersist = { label, pdfBytes, pageCount, thumbnailBytes ->
             persist(
                 DocumentPersist.Pdf(
@@ -119,7 +147,7 @@ internal class DefaultDocumentImporter(
                 ),
             )
         }
-        return when (val result = pdfImport(bytes, displayLabel, adapter)) {
+        return when (val result = pdfImport(bytes, displayLabel, confirm, adapter)) {
             is PdfImportResult.Imported -> DocumentImportResult.ImportedPdf(result.doc)
             is PdfImportResult.Rejected ->
                 if (result.kind == DocumentRejectedKind.StorageHandoffFailed) {
@@ -131,21 +159,20 @@ internal class DefaultDocumentImporter(
     }
 
     // ReturnCount: each stage (decode reject, persist failure, success) is its own
-    // short-circuit, matching the precedent DefaultPdfImporter sets; collapsing them hides
-    // the stage shape behind monadic plumbing that does not pay for itself at this size.
+    // short-circuit, matching the precedent DefaultPdfImporter sets.
     @Suppress("ReturnCount")
     private suspend fun importImage(
         bytes: ByteArray,
         format: ImageFormat,
         displayLabel: String,
+        decider: Decider,
         persist: suspend (DocumentPersist) -> Unit,
-        confirmBarcode: (suspend (String, ScannableFormat) -> Boolean)?,
     ): DocumentImportResult {
         val startedAt = now()
         val guard = config.imageTelemetryGuard
         guard.onImportStarted()
 
-        val decoded = when (val outcome = imageDecode(bytes, config.maxImageDecodePx)) {
+        val decoded = when (val outcome = imageDecode(bytes, config.maxImageDecodePx, decider is Decider.Host)) {
             is ImageDecodeOutcome.Rejected -> {
                 guard.onImportFailed(
                     ImageImportFailedEvent(ImageImportFailureKind.Decode, now() - startedAt),
@@ -155,24 +182,39 @@ internal class DefaultDocumentImporter(
             is ImageDecodeOutcome.Decoded -> outcome
         }
 
-        // Composite path (wpass-8lu): extract a barcode from the same bytes in the isolated
-        // decoder. A found+confirmed code makes this a composite; anything else degrades to a
-        // plain image carrying its own [BarcodeExtractionOutcome] — extraction never fails the
-        // import. Resolved BEFORE persist so nothing is stored until the consumer's confirm step
-        // has run ("before the code becomes usable").
-        val extraction = extractConfirmedBarcode(bytes, confirmBarcode)
-
-        runCatching {
-            persist(buildPersist(extraction, displayLabel, bytes, decoded, format))
+        val byteCount = bytes.size.toLong()
+        // The user's own time over the question is no part of an import's duration.
+        var waited = 0L
+        // Read ahead of the question, so a fault here is not taken for the host's.
+        val settle: suspend () -> Settled = when (decider) {
+            is Decider.Host -> {
+                val offer = if (decider.lookForCode) offerOf(barcodeExtract(bytes)) else NOT_ATTEMPTED
+                val question = decoded.questionOf(displayLabel, byteCount, format, offer)
+                suspend {
+                    val askedAt = now()
+                    val answer = try {
+                        decider.confirm(question)
+                    } finally {
+                        waited = now() - askedAt
+                    }
+                    Settled(answer.label, kept(offer, answer))
+                }
+            }
+            is Decider.WalletFile -> {
+                val extraction = matchWalletFile(decider.expected, bytes)
+                suspend { Settled(displayLabel, extraction) }
+            }
+        }
+        val settled = runCatching {
+            settle().also { persist(buildPersist(it, bytes, decoded, format)) }
         }.getOrElse { t ->
             if (t is CancellationException) throw t
             guard.onImportFailed(
-                ImageImportFailedEvent(ImageImportFailureKind.StorageHandoff, now() - startedAt),
+                ImageImportFailedEvent(ImageImportFailureKind.StorageHandoff, now() - startedAt - waited),
             )
             return DocumentImportResult.StorageHandoffFailed
         }
 
-        val byteCount = bytes.size.toLong()
         // Same no-PII telemetry event for both arms: it carries only byte count / format /
         // dimensions, never the decoded payload, so a composite import emits no barcode contents.
         guard.onImportSucceeded(
@@ -181,20 +223,43 @@ internal class DefaultDocumentImporter(
                 format = format,
                 widthPx = decoded.widthPx,
                 heightPx = decoded.heightPx,
-                durationMillis = now() - startedAt,
+                durationMillis = now() - startedAt - waited,
             ),
         )
-        return buildImportedResult(extraction, displayLabel, byteCount, decoded)
+        return buildImportedResult(settled, byteCount, decoded)
+    }
+
+    private fun kept(offer: CodeOffer, answer: DocumentImportAnswer): BarcodeExtraction = when (offer) {
+        is CodeOffer.None -> BarcodeExtraction.Degraded(offer.reason)
+        is CodeOffer.Found ->
+            if (answer.keepCode) BarcodeExtraction.Confirmed(offer.payload, offer.format)
+            else BarcodeExtraction.Degraded(BarcodeExtractionOutcome.Declined)
+    }
+
+    // A code the validator refuses is kept too: a backup must come back as it was, and no scan-size surface draws it.
+    private suspend fun matchWalletFile(expected: ExpectedCode?, bytes: ByteArray): BarcodeExtraction {
+        if (expected == null) return BarcodeExtraction.Degraded(BarcodeExtractionOutcome.NotAttempted)
+        return when (val read = barcodeExtract(bytes)) {
+            is BarcodeDecodeResult.DecodedBarcode ->
+                if (read.payload == expected.payload && read.format == expected.format) {
+                    BarcodeExtraction.Confirmed(read.payload, read.format)
+                } else {
+                    BarcodeExtraction.Degraded(BarcodeExtractionOutcome.Declined)
+                }
+            BarcodeDecodeResult.NoBarcodeFound -> BarcodeExtraction.Degraded(BarcodeExtractionOutcome.NoCodeFound)
+            is BarcodeDecodeResult.DecodeFailed ->
+                BarcodeExtraction.Degraded(BarcodeExtractionOutcome.Failed(read.reason))
+        }
     }
 
     private fun buildImportedResult(
-        extraction: BarcodeExtraction,
-        displayLabel: String,
+        settled: Settled,
         byteCount: Long,
         decoded: ImageDecodeOutcome.Decoded,
     ): DocumentImportResult {
         val importedAt = wallClock()
-        return when (extraction) {
+        val displayLabel = settled.label
+        return when (val extraction = settled.extraction) {
             is BarcodeExtraction.Confirmed -> DocumentImportResult.ImportedBarcodedImage(
                 BarcodedImageDocument(
                     id = BarcodedImageDocumentId(idGenerator()),
@@ -207,8 +272,8 @@ internal class DefaultDocumentImporter(
                     importedAtEpochMs = importedAt,
                 ),
             )
-            // The degrade reason rides the persist seam (the confirm sheet reads it there), not the
-            // stored ImageDocument: it describes this import attempt, not the artifact.
+            // The reason rides the question and the persist seam, not the stored ImageDocument: it
+            // describes this import attempt, not the artifact.
             is BarcodeExtraction.Degraded -> DocumentImportResult.ImportedImage(
                 ImageDocument(
                     id = ImageDocumentId(idGenerator()),
@@ -222,59 +287,15 @@ internal class DefaultDocumentImporter(
         }
     }
 
-    /**
-     * Opts into and runs the isolated barcode extraction plus the consumer's confirm gate. When
-     * [confirmBarcode] is `null` the caller has not opted into composites: extraction does NOT run
-     * (no isolated barcode-decode cost) and the result is always a plain image. Otherwise returns
-     * the `(payload, format)` to persist as a composite, or the [BarcodeExtractionOutcome] naming
-     * why it degraded to a plain image — each path keeps its own, see that type.
-     *
-     * A `CancellationException` from the confirm hook propagates (structured concurrency); any
-     * other throw is folded to [BarcodeExtractionOutcome.Declined] so a confirm-UI bug cannot fail
-     * the whole import.
-     */
-    // ReturnCount: three guard-style early exits (not-opted-in, no code, extraction failed) each
-    // read as a distinct reason to stay a plain image; collapsing them behind one expression would
-    // obscure which condition degraded the artifact. Same precedent as importImage above.
-    @Suppress("ReturnCount")
-    private suspend fun extractConfirmedBarcode(
-        bytes: ByteArray,
-        confirmBarcode: (suspend (String, ScannableFormat) -> Boolean)?,
-    ): BarcodeExtraction {
-        if (confirmBarcode == null) {
-            return BarcodeExtraction.Degraded(BarcodeExtractionOutcome.NotAttempted)
-        }
-        val decoded = when (val extracted = barcodeExtract(bytes)) {
-            is BarcodeDecodeResult.DecodedBarcode -> extracted
-            BarcodeDecodeResult.NoBarcodeFound ->
-                return BarcodeExtraction.Degraded(BarcodeExtractionOutcome.NoCodeFound)
-            is BarcodeDecodeResult.DecodeFailed ->
-                return BarcodeExtraction.Degraded(BarcodeExtractionOutcome.Failed(extracted.reason))
-        }
-        val confirmed = try {
-            confirmBarcode(decoded.payload, decoded.format)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            false
-        }
-        return if (confirmed) {
-            BarcodeExtraction.Confirmed(decoded.payload, decoded.format)
-        } else {
-            BarcodeExtraction.Degraded(BarcodeExtractionOutcome.Declined)
-        }
-    }
-
     private fun buildPersist(
-        extraction: BarcodeExtraction,
-        displayLabel: String,
+        settled: Settled,
         bytes: ByteArray,
         decoded: ImageDecodeOutcome.Decoded,
         format: ImageFormat,
     ): DocumentPersist =
-        when (extraction) {
+        when (val extraction = settled.extraction) {
             is BarcodeExtraction.Confirmed -> DocumentPersist.BarcodedImage(
-                label = displayLabel,
+                label = settled.label,
                 bytes = bytes,
                 thumbnailBytes = decoded.thumbnailBytes,
                 format = format,
@@ -284,7 +305,7 @@ internal class DefaultDocumentImporter(
                 barcodeFormat = extraction.format,
             )
             is BarcodeExtraction.Degraded -> DocumentPersist.Image(
-                label = displayLabel,
+                label = settled.label,
                 bytes = bytes,
                 thumbnailBytes = decoded.thumbnailBytes,
                 format = format,
@@ -348,6 +369,7 @@ internal class DefaultDocumentImporter(
             val thumbnailBytes: ByteArray,
             val widthPx: Int,
             val heightPx: Int,
+            val preview: Bitmap? = null,
         ) : ImageDecodeOutcome
 
         data class Rejected(val kind: ImageDecodeRejectedKind) : ImageDecodeOutcome
@@ -355,19 +377,22 @@ internal class DefaultDocumentImporter(
 
     /**
      * What the composite path produced: either a confirmed barcode to persist, or the reason the
-     * artifact stays a plain image. Internal so the importer never threads a raw
-     * [BarcodeDecodeResult] past the seam; only the distilled `(payload, format)` and the
-     * payload-free [BarcodeExtractionOutcome] cross it.
+     * artifact stays a plain image.
      */
     internal sealed interface BarcodeExtraction {
         /** The confirmed `(payload, format)` to persist as a composite. */
         data class Confirmed(val payload: String, val format: ScannableFormat) : BarcodeExtraction
 
-        /** No composite: [outcome] is the reason, forwarded to the consumer's confirm sheet. */
+        /** No composite: [outcome] is the reason. */
         data class Degraded(val outcome: BarcodeExtractionOutcome) : BarcodeExtraction
     }
 
+    /** What is to be stored: the name the host answered or the wallet file gave, and the code if it is kept. */
+    private class Settled(val label: String, val extraction: BarcodeExtraction)
+
     internal companion object {
+        private val NOT_ATTEMPTED = CodeOffer.None(BarcodeExtractionOutcome.NotAttempted)
+
         // Read buffer for the bounded materialization loop. 64 KiB matches the
         // InputStream.copyTo default and keeps the read syscall count low.
         const val COPY_BUFFER_SIZE: Int = 64 * 1024
@@ -413,13 +438,13 @@ internal class DefaultDocumentImporter(
             config: DocumentImportConfig,
             pfdFactory: PfdFactory,
             pdfImporter: PdfImporter,
-        ): suspend (ByteArray, String, PdfPersist) -> PdfImportResult = { bytes, label, persist ->
+        ): suspend (ByteArray, String, PdfConfirm?, PdfPersist) -> PdfImportResult = { bytes, label, confirm, persist ->
             val pfd = runCatching { pfdFactory.fromBytes(bytes) }.getOrNull()
             if (pfd == null) {
                 pdfAllocationFailed(config)
             } else {
                 try {
-                    pdfImporter.import(PdfImportSource.FileDescriptor(pfd), label, persist)
+                    pdfImporter.import(PdfImportSource.FileDescriptor(pfd), label, confirm, persist)
                 } finally {
                     runCatching { pfd.close() }
                 }
@@ -429,7 +454,7 @@ internal class DefaultDocumentImporter(
         internal fun imageSeam(
             pfdFactory: PfdFactory,
             imageDecoder: BoundedImageDecoder,
-        ): suspend (ByteArray, Int) -> ImageDecodeOutcome = { bytes, maxPx ->
+        ): suspend (ByteArray, Int, Boolean) -> ImageDecodeOutcome = { bytes, maxPx, withPreview ->
             val pfd = runCatching { pfdFactory.fromBytes(bytes) }.getOrNull()
             if (pfd == null) {
                 ImageDecodeOutcome.Rejected(ImageDecodeRejectedKind.DecodeFailed)
@@ -437,7 +462,7 @@ internal class DefaultDocumentImporter(
                 try {
                     when (val r = imageDecoder.decode(ImageSource.FileDescriptor(pfd), maxPx, maxPx)) {
                         is ImageDecodeResult.Rejected -> ImageDecodeOutcome.Rejected(r.kind)
-                        is ImageDecodeResult.Ok -> encodeRasterToThumbnail(r)
+                        is ImageDecodeResult.Ok -> encodeRaster(r, withPreview)
                     }
                 } finally {
                     runCatching { pfd.close() }
@@ -468,47 +493,5 @@ internal class DefaultDocumentImporter(
             config.pdfConfig.telemetryGuard.onImportFailed(DocumentImportFailedEvent(kind, 0L))
             return PdfImportResult.Rejected(kind)
         }
-
-        /**
-         * PNG-encodes the sandbox's raster, scaled into [DocumentThumbnailBounds], as the stored thumbnail. No codec
-         * reads untrusted bytes here; a throw folds to `DecodeFailed`, and the `SharedMemory` is always closed.
-         */
-        private fun encodeRasterToThumbnail(ok: ImageDecodeResult.Ok): ImageDecodeOutcome =
-            runCatching {
-                val mapped = ok.sharedMemory.mapReadOnly()
-                try {
-                    val bitmap = Bitmap.createBitmap(ok.widthPx, ok.heightPx, Bitmap.Config.ARGB_8888)
-                    try {
-                        bitmap.copyPixelsFromBuffer(mapped)
-                        val thumbnail = scaledDown(bitmap, thumbnailSize(ok.widthPx, ok.heightPx))
-                        try {
-                            val png = ByteArrayOutputStream().also { out ->
-                                thumbnail.compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, out)
-                            }.toByteArray()
-                            ImageDecodeOutcome.Decoded(png, ok.widthPx, ok.heightPx)
-                        } finally {
-                            if (thumbnail !== bitmap) thumbnail.recycle()
-                        }
-                    } finally {
-                        bitmap.recycle()
-                    }
-                } finally {
-                    SharedMemory.unmap(mapped)
-                    ok.sharedMemory.close()
-                }
-            }.getOrElse {
-                runCatching { ok.sharedMemory.close() }
-                ImageDecodeOutcome.Rejected(ImageDecodeRejectedKind.DecodeFailed)
-            }
-
-        // Halving first keeps a single bilinear pass from aliasing text in a large screenshot.
-        private fun scaledDown(source: Bitmap, target: ThumbnailSize): Bitmap =
-            scaleSteps(ThumbnailSize(source.width, source.height), target).fold(source) { current, step ->
-                Bitmap.createScaledBitmap(current, step.widthPx, step.heightPx, true).also {
-                    if (current !== source) current.recycle()
-                }
-            }
-
-        private const val PNG_QUALITY: Int = 100
     }
 }

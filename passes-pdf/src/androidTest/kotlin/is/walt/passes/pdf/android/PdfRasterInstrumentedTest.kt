@@ -104,7 +104,7 @@ class PdfRasterInstrumentedTest {
 
     @Test
     fun storedThumbnailOfTheSameRenderIsWhiteToTheBoxEdges() {
-        val png = PngThumbnailEncoder.encode(render())
+        val png = PngThumbnailEncoder.png(PngThumbnailEncoder.raster(render()))
         val stored = BitmapFactory.decodeByteArray(png, 0, png.size)
         try {
             assertThat(stored.getPixel(0, 0)).isEqualTo(Color.WHITE)

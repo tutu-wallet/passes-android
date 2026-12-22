@@ -53,7 +53,7 @@ public data class ImageImportFailedEvent(
  *    [ImageDecodeRejectedKind][`is`.walt.passes.image.android.ImageDecodeRejectedKind] is on
  *    the returned [DocumentImportResult]; telemetry keeps only this coarse bucket so a decoder
  *    error string can never leak here).
- *  - [StorageHandoff] — the consumer's `persist` callback threw after a successful decode.
+ *  - [StorageHandoff] — the consumer's `confirm` or `persist` callback threw after a successful decode.
  */
 public enum class ImageImportFailureKind {
     Decode,
