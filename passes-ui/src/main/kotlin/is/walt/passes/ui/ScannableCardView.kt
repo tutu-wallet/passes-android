@@ -19,11 +19,11 @@ import `is`.walt.passes.core.ScannableCard
 import `is`.walt.passes.core.ScannableFormat
 import `is`.walt.passes.ui.internal.BARCODE_RENDER_FAILURE_DESCRIPTION
 import `is`.walt.passes.ui.internal.barcodeContentScale
-import `is`.walt.passes.ui.internal.toMonochromeBitmap
+import `is`.walt.passes.ui.internal.toBitmapWithQuietZone
 
 /**
- * [card]'s code alone, described by its label, at the gate-distance minimum sizes of
- * [BarcodeView]. An encoder failure renders a described blank of the same size.
+ * [card]'s code alone, described by its label, never under a size a gate scanner reads, which includes the white its
+ * symbology asks for beside it. An encoder failure renders a described blank of the same size.
  */
 @Composable
 public fun ScannableCardView(
@@ -45,7 +45,7 @@ internal fun ScannableCodeImage(
 ) {
     val bitmap = remember(card.payload, card.format) {
         when (val result = BarcodeEncoder.encode(card.payload, card.format)) {
-            is EncodeResult.Success -> result.matrix.toMonochromeBitmap()
+            is EncodeResult.Success -> result.matrix.toBitmapWithQuietZone(card.format)
             is EncodeResult.Failure -> null
         }
     }

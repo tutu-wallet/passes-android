@@ -358,7 +358,8 @@ code and nothing around it: no card, no margin, no label, no provenance.
  *
  * - The code, at `ScannableCardView`'s minimum sizes (240 dp square for QR and Aztec,
  *   320 x 80 dp for PDF417, 320 x 96 dp for the linear formats) and no larger; on a
- *   panel narrower than that it narrows and keeps its shape.
+ *   panel narrower than that it narrows and keeps its shape. The white its symbology
+ *   asks for beside the code is part of that size.
  * - The payload, verbatim, inside bidi isolates, in monospace painted black, on as
  *   many lines as it needs, unless `showReadback` is false. It is cut short of the
  *   code above it and at the panel's edge. A colour glyph in it, such as an emoji,
