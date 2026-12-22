@@ -33,10 +33,8 @@ public sealed interface QrPayloadKind {
     public object PlainText : QrPayloadKind
 
     /**
-     * `http` or `https` URL. [host] is null where `java.net.URI` finds none before the path, as for a
-     * name past ASCII or one beside a backslash. [raw] preserves the original string verbatim —
-     * no normalization, no IDN conversion, no Punycode unwrapping — so the preview UI shows
-     * the user exactly what a future scanner would receive.
+     * `http` or `https`. [host] is null where `java.net.URI` finds none before the path, as for a name past ASCII or
+     * one beside a backslash. [raw] is the payload as it was, with no normalization, IDN or Punycode conversion.
      */
     public data class Url(val scheme: String, val host: String?, val raw: String) : QrPayloadKind
 
@@ -53,17 +51,8 @@ public sealed interface QrPayloadKind {
     public data class Geo(val coords: String) : QrPayloadKind
 
     /**
-     * `WIFI:` payload. [ssid] is the network name; null if the payload has no `S:` field or more
-     * than one place a scanner may read as it.
-     *
-     * CRITICAL: the password field (`P:`) is deliberately NOT modeled here even though it
-     * is present in the source string. The classifier output flows to a preview dialog
-     * the user might screenshot, copy, or share. Surfacing the password through this
-     * data class would let it leak into UI state, screenshots, accessibility tree, and
-     * any telemetry that flattens kind instances. Parsing-and-dropping is a trust choice:
-     * the user already knows their own wifi password if they typed this in; the scanner
-     * recipient is the one who needs the password, and they get it from the QR — not from
-     * Walt's preview surface.
+     * `WIFI:`. [ssid] is null where the payload has no `S:` field, or more than one place a scanner may read as it.
+     * The password is never modelled: a kind reaches UI state, screenshots and the accessibility tree.
      */
     public data class Wifi(val ssid: String?) : QrPayloadKind
 

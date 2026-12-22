@@ -48,7 +48,10 @@ internal object EnglishCodeWords : CodeWords {
 // Compiled in, not string resources: a host resource of the same name would replace a library's string.
 internal val CODE_WORDS_BY_LANGUAGE: Map<String, CodeWords> = mapOf("en" to EnglishCodeWords)
 
-internal fun codeWordsFor(locale: PassLocale): CodeWords = CODE_WORDS_BY_LANGUAGE[locale.language] ?: EnglishCodeWords
+internal fun codeWordsFor(
+    locale: PassLocale,
+    table: Map<String, CodeWords> = CODE_WORDS_BY_LANGUAGE,
+): CodeWords = table[locale.language] ?: EnglishCodeWords
 
 /** What [kind]'s sentence quotes, hidden characters written out, or null where the sentence stands alone. */
 internal fun quotedFrom(kind: QrPayloadKind, payload: String): String? {
@@ -86,11 +89,12 @@ private fun String.unlessRedirected(payload: String, vararg harmless: String): S
     return if ("%26" !in query && keys.all { it.isEmpty() || it in harmless }) this else payload
 }
 
-/** Cut with an ellipsis past [QUOTE_LENGTH], not inside a character, and never where a link stands in the text. */
+/** Whole words up to [QUOTE_LENGTH] and an ellipsis: a number, address or link is one word, so none is shortened. */
 private fun String.shortened(): String {
-    if (length <= QUOTE_LENGTH || "://" in this) return this
-    val end = if (this[QUOTE_LENGTH - 1].isHighSurrogate()) QUOTE_LENGTH - 1 else QUOTE_LENGTH
-    return substring(0, end) + "\u2026"
+    val text = trim(' ')
+    if (text.length <= QUOTE_LENGTH || "://" in text) return text
+    val end = text.lastIndexOf(' ', QUOTE_LENGTH).takeIf { it >= 0 } ?: text.indexOf(' ')
+    return if (end < 0) text else text.substring(0, end).trimEnd(' ') + "\u2026"
 }
 
 private fun String.isBlankToTheEye(): Boolean = codePoints().allMatch(QrPayloadClassifier::drawsNothing)

@@ -205,8 +205,8 @@ public fun signatureStatusWords(status: SignatureStatus, locale: PassLocale): St
 Not a composable: the kernel's words for what a code does, for a photo confirm that offers
 to keep the code found in a picture (`TRUST_CLAIMS.md` section 7;
 `docs/SCANNABLE_CARD_THREAT_MODEL.md`, C4). The host passes the payload as the decoder read
-it, and draws `sentence` and then `quoted`, both whole, the second clipped to a box of its
-own. Where they do not fit it offers no code. A code with no known action has a sentence
+it, and draws and speaks `sentence` and then `quoted`, both whole, the second clipped to a
+box of its own. Where they do not fit it offers no code. A code with no known action has a sentence
 alone, its format's name. A code form shows none of these words.
 
 ```kotlin

@@ -924,8 +924,9 @@ readback is short.
 The kernel's words are what `codeActionWords` in `passes-ui` returns for the payload as
 the decoder read it, the format and the user's locale: a sentence, and what it quotes. The
 host draws both, the sentence first, and maps no payload to words of its own.
-`BarcodeCreateConfirmSheet` meets C4 where it can show its words whole, and is on its way
-out.
+`BarcodeCreateConfirmSheet` meets C4 where it can show its words whole, but for a payload
+whose query names a second payee or recipient: it is handed only the kind, which leaves the
+query out. It is on its way out.
 
 **What the kernel keeps, and why not the rest.** The kernel owns the classifier, the
 predicate, the photo confirm's words and the readback. The form, its scroll and its save
@@ -967,9 +968,9 @@ on and made Cancel the prominent button, these surfaces give up:
   can leave out a link's path, a message's text and a payment's amount. Right-to-left
   letters reorder what they quote, as on a form, and a link whose host the kernel cannot
   read stands there raw and can open with another site's name. Text with an unknown
-  scheme is cut, so a number or an address in it can stand past the ellipsis. The words
-  follow the schemes' published forms: an app that reads one its own way can do something
-  else.
+  scheme and spaces in it is cut between words: none is shortened, but a number or an
+  address further on is left out, past the ellipsis. The words follow the schemes'
+  published forms: an app that reads one its own way can do something else.
 - *What an unflagged code holds.* The words name its format alone, so a `www.` address,
   a payment code with no scheme, a link behind other text, or a link in a linear format,
   which phones open once it is shown as a QR, is kept with nothing said about it. Its

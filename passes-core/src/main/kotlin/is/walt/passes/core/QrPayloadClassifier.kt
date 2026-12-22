@@ -4,12 +4,8 @@ import java.net.URI
 import java.net.URISyntaxException
 
 /**
- * Names what a phone would do with a payload, by its URI scheme, matched in any letter case. Any string maps to
- * some arm: a link whose host cannot be read is a [QrPayloadKind.Url] with none, a string with no scheme
- * [QrPayloadKind.PlainText]. No network call, normalization or redirect.
- *
- * Leading control, format, separator and blank characters are skipped to find the scheme; `raw` keeps them.
- * One hidden inside the scheme is not looked for.
+ * Names what a phone would do with a payload, by its URI scheme in any letter case; every string maps to some arm.
+ * Leading characters that draw nothing are skipped to find the scheme and kept in `raw`; one inside it is not found.
  */
 public object QrPayloadClassifier {
     // An RFC 3986 scheme and its `:`, without which a bare number would not be plain text.
@@ -19,7 +15,7 @@ public object QrPayloadClassifier {
 
     private val ssidKeyRegex = Regex("S:", RegexOption.IGNORE_CASE)
 
-    private val passwordKeyRegex = Regex(";\\s*P:", RegexOption.IGNORE_CASE)
+    private val passwordKeyRegex = Regex("; *P:", RegexOption.IGNORE_CASE)
 
     public fun classify(payload: String): QrPayloadKind {
         val text = payload.withoutInvisibleStart()

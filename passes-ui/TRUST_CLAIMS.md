@@ -761,7 +761,8 @@ or the format's name alone, "QR code", for a code with no known action.
 
 **Trust claim.** The line is the kernel's statement of what a phone would do with the code
 about to be saved, read from the payload itself. The payload chooses what is quoted, never
-the sentence.
+the sentence. The sentence names the action the code asks for; a phone may ask its user
+before it calls, sends, joins or pays.
 
 - **One source.** `codeActionWords(payload, format, locale)` returns the words, and nothing
   else in the module does. It classifies the payload itself, so a host passes the decoder's
@@ -782,8 +783,10 @@ the sentence.
   contract call, a message with recipients in its query: the whole payload is quoted. A
   network is named only where the payload has one place a scanner can read the name from,
   and otherwise has "no clear name".
-- **Only text with an unknown scheme is cut,** after 48 characters, with an ellipsis, and not
-  where a link stands in it. Everything else comes whole, however long.
+- **Only text with an unknown scheme is cut,** between two words, after 48 characters at the
+  most unless its first word is longer, with an ellipsis, and not where it holds `://`. A
+  number, an address and a link are one word each, so none is ever shortened. Everything
+  else comes whole, however long.
 - **A Wi-Fi payload is never quoted,** only its network's name, since it holds the password.
 
 The words are compiled in, not string resources, which a host's own resource of the same
@@ -801,8 +804,8 @@ links with user info, a port, an address, a punycode name, a trailing dot, upper
 path the parser refuses; the whole link for one with no readable host; the whole payload
 where its query can lead elsewhere; what is never cut and how a cut shows; the isolates and
 the hidden characters; the absent password; and that the words come from one function of a
-payload, a format and a locale, with no default. Its source scan finds no other declaration
-under that name in the module. `QrPayloadClassifierTest` pins the networks that get no name.
+payload, a format and a locale, with no default. Its source scan finds no other file in the
+module that names the function or its result. `QrPayloadClassifierTest` pins the networks that get no name.
 None can pin what a host draws.
 
 ## Out of scope for `passes-ui`

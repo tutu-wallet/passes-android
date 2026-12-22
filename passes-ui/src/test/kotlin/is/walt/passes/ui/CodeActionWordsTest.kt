@@ -10,7 +10,9 @@ import `is`.walt.passes.core.canCarryActionablePayload
 import `is`.walt.passes.ui.core.FSI
 import `is`.walt.passes.ui.core.PDI
 import `is`.walt.passes.ui.internal.CODE_WORDS_BY_LANGUAGE
+import `is`.walt.passes.ui.internal.CodeWords
 import `is`.walt.passes.ui.internal.EnglishCodeWords
+import `is`.walt.passes.ui.internal.codeWordsFor
 import org.junit.Test
 import java.io.File
 import java.lang.reflect.Modifier
@@ -193,17 +195,30 @@ class CodeActionWordsTest {
     }
 
     @Test
-    fun onlyTextWithAnUnknownSchemeAndNoLinkIsCutAfter48CharactersAndSaysSo() {
-        val rest = "x".repeat(300)
+    fun textWithAnUnknownSchemeIsCutBetweenWordsAndSaysSo() {
+        val rest = " words that nobody needs to read".repeat(10)
 
-        assertThat(wordsFor("foo:$rest").second).isEqualTo("foo:" + "x".repeat(44) + "\u2026")
-        assertThat(wordsFor("foo:" + "x".repeat(44)).second).isEqualTo("foo:" + "x".repeat(44))
-        listOf("foo://$rest.evil.example/", "foo:open?url=https://bank.example.$rest.evil.example/").forEach { link ->
-            assertThat(wordsFor(link).second).isEqualTo(link)
-        }
-        // Never half a character.
-        val emojiAtTheCut = "foo:" + "x".repeat(43) + "\uD83D\uDE00"
-        assertThat(wordsFor(emojiAtTheCut + rest).second).isEqualTo("foo:" + "x".repeat(43) + "\u2026")
+        assertThat(wordsFor("Note: the door is at the back of the house, ring twice$rest").second)
+            .isEqualTo("Note: the door is at the back of the house, ring\u2026")
+        assertThat(wordsFor("Note: " + "x".repeat(60) + rest).second).isEqualTo("Note:\u2026")
+        assertThat(wordsFor("foo:" + "x".repeat(60) + rest).second).isEqualTo("foo:" + "x".repeat(60) + "\u2026")
+        assertThat(wordsFor("Note: " + "x".repeat(42)).second).isEqualTo("Note: " + "x".repeat(42))
+    }
+
+    @Test
+    fun anAddressOrLinkUnderAnUnknownSchemeIsNeverShortened() {
+        listOf(
+            "litecoin:ltc1qw508d6qejxtdg4y5r3zarvary0c5xw7kgmn4n9",
+            "bitcoincash:qpm2qsznhks23z7629mms6cwef74vcwvy22gdx6a",
+            "foo://${"a.".repeat(100)}evil.example/",
+            "foo:open?url=https%3A%2F%2F${"a.".repeat(100)}evil.example",
+            "Note: read more than forty-eight characters of this at https://evil.example/ now",
+        ).forEach { payload -> assertWithMessage(payload).that(wordsFor(payload).second).isEqualTo(payload) }
+    }
+
+    @Test
+    fun blanksAroundTextDoNotPushItOutOfTheQuote() {
+        assertThat(wordsFor(" ".repeat(60) + "foo:bar" + " ".repeat(60)).second).isEqualTo("foo:bar")
     }
 
     @Test
@@ -258,6 +273,19 @@ class CodeActionWordsTest {
         }
     }
 
+    @Test
+    fun aTagIsMatchedByItsLanguageWhateverItsRegionOrScript() {
+        val other = object : CodeWords by EnglishCodeWords {}
+        val table = mapOf("xx" to other, "en" to EnglishCodeWords)
+
+        listOf("xx", "xx-YY", "xx_YY", "xx-Latn-YY").forEach { tag ->
+            assertWithMessage(tag).that(codeWordsFor(PassLocale(tag), table)).isSameInstanceAs(other)
+        }
+        listOf("XX", "yy-xx", "en-GB", "").forEach { tag ->
+            assertWithMessage(tag).that(codeWordsFor(PassLocale(tag), table)).isSameInstanceAs(EnglishCodeWords)
+        }
+    }
+
     // -- The shape ----------------------------------------------------------------------------------
 
     @Test
@@ -281,14 +309,14 @@ class CodeActionWordsTest {
     }
 
     @Test
-    fun noOtherDeclarationInTheModuleTakesTheName() {
-        // The reflection above sees one file: an overload in another would be a second way to the words.
+    fun noOtherFileInTheModuleNamesTheFunctionOrItsResult() {
+        // The reflection above sees one file: a function in another could be a second way to the words.
         val sources = File(System.getProperty("walt.passes.ui.moduleDir") ?: ".", "src/main").walkTopDown()
             .filter { it.extension == "kt" }
             .toList()
         assertWithMessage("no sources scanned; wrong module dir").that(sources).isNotEmpty()
 
-        assertThat(sources.filter { DECLARES_THE_NAME.containsMatchIn(it.readText()) }.map { it.name })
+        assertThat(sources.filter { it.readText().contains("CodeActionWords", ignoreCase = true) }.map { it.name })
             .containsExactly("CodeActionWords.kt")
     }
 
@@ -300,7 +328,5 @@ class CodeActionWordsTest {
         val ENGLISH = PassLocale("en")
         const val BITCOIN_ADDRESS = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"
         const val ETHEREUM_ADDRESS = "0x71C7656EC7ab88b098defB751B7401B5f6d8976F"
-
-        val DECLARES_THE_NAME = Regex("""\b(?:fun|val|var|object|class|typealias)\b[^=({\n]*\bcodeActionWords\b""")
     }
 }
