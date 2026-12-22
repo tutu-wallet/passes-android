@@ -931,11 +931,11 @@ control are the host's, and the kernel cannot see what has been on screen. A she
 the kernel's could hold more of the control. It was given up for a surface that shows
 the code and saves it in one step, and what that costs is below.
 
-The gate covers PDF417 and Aztec as well as QR:
+The rule covers PDF417 and Aztec as well as QR:
 `QrPayloadKind.requiresCreateConfirmation(format)` consults
 `ScannableFormat.canCarryActionablePayload()`, an exhaustive `when` in `passes-core`. A
-future roster member is a compile error at one kernel site rather than a gate that
-quietly stops covering a format, and the kernel owns the predicate for which symbologies
+future roster member is a compile error at one kernel site rather than a format that is
+quietly left out, and the kernel owns the predicate for which symbologies
 need it. The consumer carries no parallel predicate: on every path that saves a card's
 or a composite document's code it lets `requiresCreateConfirmation(format)` decide
 alone, and saves a flagged one only from a surface above or from a restore's

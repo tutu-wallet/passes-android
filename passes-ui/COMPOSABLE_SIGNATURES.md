@@ -485,7 +485,7 @@ owe C4 of `docs/SCANNABLE_CARD_THREAT_MODEL.md`; a host keeps no list of its own
  * Whether C4 has this payload put to the user before it is saved in [format]. `false`
  * for [QrPayloadKind.PlainText] and for the linear symbologies, which no scanner acts on
  * unasked. [format] is a parameter rather than an assumed `Qr`, so a roster member added
- * later is a compile error here and not a code that is quietly left out.
+ * later is a compile error in `canCarryActionablePayload`, not a code quietly left out.
  */
 public fun QrPayloadKind.requiresCreateConfirmation(format: ScannableFormat): Boolean
 ```

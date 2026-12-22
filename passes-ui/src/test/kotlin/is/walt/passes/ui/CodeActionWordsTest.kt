@@ -231,6 +231,9 @@ class CodeActionWordsTest {
         assertThat(wordsFor("WIFI:S:Caf\u00E9 \u2615\uFE0F;;").second).isEqualTo("Caf\u00E9 \u2615\uFE0F")
         assertThat(wordsFor("WIFI:S:Guest\u2029It is safe;;").second).isEqualTo("Guest[U+2029]It is safe")
         assertThat(wordsFor("foo:\uDB40\uDC01").second).isEqualTo("foo:[U+E0001]")
+        // A line feed would break the quote into lines; a visible character past the basic plane stays whole.
+        assertThat(wordsFor("foo:a\nb").second).isEqualTo("foo:a[U+000A]b")
+        assertThat(wordsFor("WIFI:S:Guest \uD83D\uDE00;;").second).isEqualTo("Guest \uD83D\uDE00")
     }
 
     @Test
