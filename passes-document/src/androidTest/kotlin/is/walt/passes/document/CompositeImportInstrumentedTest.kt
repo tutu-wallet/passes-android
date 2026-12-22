@@ -16,8 +16,8 @@ import org.junit.runner.RunWith
 import java.io.File
 
 /**
- * On-device end-to-end for the composite (barcoded-image) artifact arm (wpass-8lu) — the
- * follow-on to the image-document on-device suite (wpass-0jw). This is what only a real device
+ * On-device end-to-end for the composite (barcoded-image) artifact arm, the follow-on to the
+ * image-document on-device suite. This is what only a real device
  * proves: the public [DocumentImporter] facade, with NO test seam, driving the real
  * `memfd` materialization and BOTH isolated services (the `passes-image` decode sandbox for the
  * display raster + the `passes-barcode` decode sandbox for the symbol) across the real bind, and
@@ -53,7 +53,8 @@ class CompositeImportInstrumentedTest {
                 importer().import(
                     source = DocumentImportSource.FileDescriptor(it),
                     displayLabel = "membership.png",
-                    confirmBarcode = { _, _ -> true },
+                    lookForCode = true,
+                    confirm = { DocumentImportAnswer("card", keepCode = true) },
                     persist = { p -> persisted += p },
                 )
             }
@@ -85,7 +86,8 @@ class CompositeImportInstrumentedTest {
                 importer().import(
                     source = DocumentImportSource.FileDescriptor(it),
                     displayLabel = "card.png",
-                    confirmBarcode = { _, _ -> false },
+                    lookForCode = true,
+                    confirm = { DocumentImportAnswer("card", keepCode = false) },
                     persist = { p -> persisted += p },
                 )
             }
@@ -107,7 +109,8 @@ class CompositeImportInstrumentedTest {
                 importer().import(
                     source = DocumentImportSource.FileDescriptor(it),
                     displayLabel = "photo.png",
-                    confirmBarcode = { _, _ -> true },
+                    lookForCode = true,
+                    confirm = { DocumentImportAnswer("card", keepCode = true) },
                     persist = { p -> persisted += p },
                 )
             }

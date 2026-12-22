@@ -9,13 +9,25 @@ import `is`.walt.passes.core.ScannableFormat
  */
 public interface DocumentImporter {
     /**
-     * Calls [persist] once before any `Imported*` arm; a throw other than cancellation is StorageHandoffFailed.
-     * With a [confirmBarcode] hook an image also gets the isolated barcode decode; the hook accepts or declines it.
+     * Asks [confirm] once, then calls [persist] once with what it answered. [lookForCode] has an image read for a code.
+     * Either may throw to stop: a cancellation is rethrown, anything else is StorageHandoffFailed, nothing stored.
      */
     public suspend fun import(
         source: DocumentImportSource,
         displayLabel: String,
-        confirmBarcode: (suspend (payload: String, format: ScannableFormat) -> Boolean)? = null,
+        lookForCode: Boolean,
+        confirm: suspend (DocumentImportQuestion) -> DocumentImportAnswer,
+        persist: suspend (DocumentPersist) -> Unit,
+    ): DocumentImportResult
+
+    /**
+     * For a wallet file, with nobody to ask. An image keeps a code only where the isolated decoder reads the very one
+     * the file names in [expectedCode]; with null, none is looked for. Otherwise as [import].
+     */
+    public suspend fun restore(
+        source: DocumentImportSource,
+        displayLabel: String,
+        expectedCode: ExpectedCode?,
         persist: suspend (DocumentPersist) -> Unit,
     ): DocumentImportResult
 
@@ -26,3 +38,6 @@ public interface DocumentImporter {
         ): DocumentImporter = DefaultDocumentImporter.create(context, config)
     }
 }
+
+/** The code a wallet file says its image carries. No data class, whose text would hold the payload. */
+public class ExpectedCode(public val payload: String, public val format: ScannableFormat)

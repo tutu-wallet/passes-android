@@ -1,6 +1,7 @@
 package `is`.walt.passes.pdf.android
 
 import android.content.Context
+import android.graphics.Bitmap
 import `is`.walt.passes.document.PdfImportConfig
 import `is`.walt.passes.document.PdfImportResult
 
@@ -45,11 +46,16 @@ public interface PdfImporter {
      *
      * [displayLabel] is supplied by the consumer; the importer does not derive it from
      * the source, because the source's metadata is part of the no-extraction-from-content
-     * discipline (ADR 0005 D4). The label is forwarded verbatim to [persist].
+     * discipline (ADR 0005 D4). The label is forwarded verbatim to [persist], unless
+     * [confirm] is given: it is asked once before [persist], with page 0 drawn inside
+     * [is.walt.passes.document.DocumentPreviewBounds], and answers with the label to store.
+     * The renderer is unbound while it waits. If it throws, nothing is stored, as for [persist].
+     * Null is for a caller with nobody to ask, and draws no preview.
      */
     public suspend fun import(
         source: PdfImportSource,
         displayLabel: String,
+        confirm: (suspend (pageCount: Int, preview: Bitmap) -> String)?,
         persist: suspend (label: String, pdfBytes: ByteArray, pageCount: Int, thumbnailBytes: ByteArray) -> Unit,
     ): PdfImportResult
 

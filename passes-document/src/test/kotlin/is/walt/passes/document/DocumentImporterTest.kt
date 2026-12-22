@@ -1,8 +1,10 @@
 package `is`.walt.passes.document
 
+import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import `is`.walt.passes.barcode.android.BarcodeImageDecoder
 import `is`.walt.passes.barcode.android.BarcodeImageSource
 import `is`.walt.passes.core.BarcodeDecodeResult
@@ -51,14 +53,14 @@ class DocumentImporterTest {
         var seenByBackend: ByteArray? = null
         val persisted = mutableListOf<DocumentPersist>()
         val importer = importer(
-            pdfImport = { bytes, label, persist ->
+            pdfImport = { bytes, label, _, persist ->
                 seenByBackend = bytes
                 persist(label, bytes, 3, byteArrayOf(9, 9))
                 PdfImportResult.Imported(pdfDoc(label, bytes.size.toLong(), pageCount = 3))
             },
         )
 
-        val result = importer.import(source(pdfBytes), "boarding.pdf") { persisted += it }
+        val result = importer.importUnread(source(pdfBytes), "boarding.pdf") { persisted += it }
 
         assertThat(result).isInstanceOf(DocumentImportResult.ImportedPdf::class.java)
         assertThat(seenByBackend).isEqualTo(pdfBytes)
@@ -72,20 +74,20 @@ class DocumentImporterTest {
     @Test
     fun pdfBackendStorageHandoffFailureHoistsToTheSharedArm() = runTest {
         val importer = importer(
-            pdfImport = { _, _, _ ->
+            pdfImport = { _, _, _, _ ->
                 PdfImportResult.Rejected(DocumentRejectedKind.StorageHandoffFailed)
             },
         )
-        val result = importer.import(source(pdfBytes), "x.pdf") {}
+        val result = importer.importUnread(source(pdfBytes), "x.pdf") {}
         assertThat(result).isEqualTo(DocumentImportResult.StorageHandoffFailed)
     }
 
     @Test
     fun pdfBackendOtherRejectionMapsToPdfRejectedWithTheSameKind() = runTest {
         val importer = importer(
-            pdfImport = { _, _, _ -> PdfImportResult.Rejected(DocumentRejectedKind.Encrypted) },
+            pdfImport = { _, _, _, _ -> PdfImportResult.Rejected(DocumentRejectedKind.Encrypted) },
         )
-        val result = importer.import(source(pdfBytes), "x.pdf") {}
+        val result = importer.importUnread(source(pdfBytes), "x.pdf") {}
         assertThat(result).isEqualTo(DocumentImportResult.PdfRejected(DocumentRejectedKind.Encrypted))
     }
 
@@ -96,13 +98,13 @@ class DocumentImporterTest {
         val telemetry = RecordingImageGuard()
         val importer = importer(
             imageTelemetry = telemetry,
-            imageDecode = { _, maxPx ->
+            imageDecode = { _, maxPx, _ ->
                 maxPxRequested = maxPx
-                ImageDecodeOutcome.Decoded(thumbnailBytes = byteArrayOf(7), widthPx = 800, heightPx = 600)
+                decoded(7, 800, 600)
             },
         )
 
-        val result = importer.import(source(pngBytes), "ticket.png") { persisted += it }
+        val result = importer.importUnread(source(pngBytes), "ticket.png") { persisted += it }
 
         val imported = result as DocumentImportResult.ImportedImage
         assertThat(imported.doc.widthPx).isEqualTo(800)
@@ -124,9 +126,9 @@ class DocumentImporterTest {
         val telemetry = RecordingImageGuard()
         val importer = importer(
             imageTelemetry = telemetry,
-            imageDecode = { _, _ -> ImageDecodeOutcome.Rejected(ImageDecodeRejectedKind.DimensionsTooLarge) },
+            imageDecode = { _, _, _ -> ImageDecodeOutcome.Rejected(ImageDecodeRejectedKind.DimensionsTooLarge) },
         )
-        val result = importer.import(source(pngBytes), "big.png") {}
+        val result = importer.importUnread(source(pngBytes), "big.png") {}
         assertThat(result)
             .isEqualTo(DocumentImportResult.ImageRejected(ImageDecodeRejectedKind.DimensionsTooLarge))
         assertThat(telemetry.events).containsExactly("started", "failed:Decode").inOrder()
@@ -137,9 +139,9 @@ class DocumentImporterTest {
         val telemetry = RecordingImageGuard()
         val importer = importer(
             imageTelemetry = telemetry,
-            imageDecode = { _, _ -> ImageDecodeOutcome.Decoded(byteArrayOf(1), 10, 10) },
+            imageDecode = { _, _, _ -> decoded(1, 10, 10) },
         )
-        val result = importer.import(source(pngBytes), "ticket.png") { error("db down") }
+        val result = importer.importUnread(source(pngBytes), "ticket.png") { error("db down") }
         assertThat(result).isEqualTo(DocumentImportResult.StorageHandoffFailed)
         assertThat(telemetry.events).containsExactly("started", "failed:StorageHandoff").inOrder()
     }
@@ -149,16 +151,16 @@ class DocumentImporterTest {
         var pdfCalled = false
         var imageCalled = false
         val importer = importer(
-            pdfImport = { _, _, _ ->
+            pdfImport = { _, _, _, _ ->
                 pdfCalled = true
                 PdfImportResult.Rejected(DocumentRejectedKind.NotAPdf)
             },
-            imageDecode = { _, _ ->
+            imageDecode = { _, _, _ ->
                 imageCalled = true
                 ImageDecodeOutcome.Rejected(ImageDecodeRejectedKind.NotAnImage)
             },
         )
-        val result = importer.import(source(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8)), "mystery.bin") {}
+        val result = importer.importUnread(source(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8)), "mystery.bin") {}
         assertThat(result).isEqualTo(DocumentImportResult.Unrecognized)
         assertThat(pdfCalled).isFalse()
         assertThat(imageCalled).isFalse()
@@ -171,7 +173,7 @@ class DocumentImporterTest {
         var extractSawBytes: ByteArray? = null
         val persisted = mutableListOf<DocumentPersist>()
         val importer = importer(
-            imageDecode = { _, _ -> ImageDecodeOutcome.Decoded(byteArrayOf(7), widthPx = 640, heightPx = 480) },
+            imageDecode = { _, _, _ -> decoded(7, 640, 480) },
             barcodeExtract = { bytes ->
                 extractSawBytes = bytes
                 BarcodeDecodeResult.DecodedBarcode("PASS-12345", ScannableFormat.Code128)
@@ -181,7 +183,8 @@ class DocumentImporterTest {
         val result = importer.import(
             source = source(pngBytes),
             displayLabel = "card.png",
-            confirmBarcode = { _, _ -> true },
+            lookForCode = true,
+            confirm = { KEEP },
             persist = { persisted += it },
         )
 
@@ -205,14 +208,15 @@ class DocumentImporterTest {
     fun imageWithNoBarcodeDegradesToPlainImage() = runTest {
         val persisted = mutableListOf<DocumentPersist>()
         val importer = importer(
-            imageDecode = { _, _ -> ImageDecodeOutcome.Decoded(byteArrayOf(7), 100, 100) },
+            imageDecode = { _, _, _ -> decoded(7, 100, 100) },
             barcodeExtract = { BarcodeDecodeResult.NoBarcodeFound },
         )
 
         val result = importer.import(
             source = source(pngBytes),
             displayLabel = "plain.png",
-            confirmBarcode = { _, _ -> true },
+            lookForCode = true,
+            confirm = { KEEP },
             persist = { persisted += it },
         )
 
@@ -225,13 +229,14 @@ class DocumentImporterTest {
     fun barcodeExtractionFailureDegradesToPlainImageRatherThanFailingImport() = runTest {
         val persisted = mutableListOf<DocumentPersist>()
         val importer = importer(
-            imageDecode = { _, _ -> ImageDecodeOutcome.Decoded(byteArrayOf(7), 100, 100) },
+            imageDecode = { _, _, _ -> decoded(7, 100, 100) },
             barcodeExtract = { BarcodeDecodeResult.DecodeFailed(DecodeFailureReason.ImageDecodeFailed) },
         )
         val result = importer.import(
             source = source(pngBytes),
             displayLabel = "plain.png",
-            confirmBarcode = { _, _ -> true },
+            lookForCode = true,
+            confirm = { KEEP },
             persist = { persisted += it },
         )
         assertThat(result).isInstanceOf(DocumentImportResult.ImportedImage::class.java)
@@ -277,14 +282,15 @@ class DocumentImporterTest {
         // never what they declined.
         val persisted = mutableListOf<DocumentPersist>()
         val importer = importer(
-            imageDecode = { _, _ -> ImageDecodeOutcome.Decoded(byteArrayOf(7), 100, 100) },
+            imageDecode = { _, _, _ -> decoded(7, 100, 100) },
             barcodeExtract = { BarcodeDecodeResult.DecodedBarcode(SECRET_PAYLOAD, ScannableFormat.Aztec) },
         )
 
         val result = importer.import(
             source = source(pngBytes),
             displayLabel = "boarding.png",
-            confirmBarcode = { _, _ -> false },
+            lookForCode = true,
+            confirm = { LEAVE_OUT },
             persist = { persisted += it },
         )
 
@@ -295,20 +301,19 @@ class DocumentImporterTest {
     }
 
     @Test
-    fun withoutAConfirmHookExtractionIsSkippedAndTheResultIsAPlainImage() = runTest {
-        // Opt-in default (wpass-8lu review rec 2): no hook -> no isolated barcode round-trip, and a
-        // present code never silently produces a composite.
+    fun aHostThatDoesNotLookForACodeGetsAPlainImageAndNoDecodeRuns() = runTest {
+        // No isolated barcode round-trip, and a present code never silently produces a composite.
         var extractionCalled = false
         val persisted = mutableListOf<DocumentPersist>()
         val importer = importer(
-            imageDecode = { _, _ -> ImageDecodeOutcome.Decoded(byteArrayOf(7), 100, 100) },
+            imageDecode = { _, _, _ -> decoded(7, 100, 100) },
             barcodeExtract = {
                 extractionCalled = true
                 BarcodeDecodeResult.DecodedBarcode("INCIDENTAL", ScannableFormat.Qr)
             },
         )
 
-        val result = importer.import(source(pngBytes), "photo.png") { persisted += it }
+        val result = importer.importUnread(source(pngBytes), "photo.png") { persisted += it }
 
         assertThat(extractionCalled).isFalse()
         assertThat(result).isInstanceOf(DocumentImportResult.ImportedImage::class.java)
@@ -318,35 +323,32 @@ class DocumentImporterTest {
     }
 
     @Test
-    fun confirmHookThrowingNonCancellationDegradesToPlainImage() = runTest {
-        // A confirm-UI bug must not fail the whole import: a non-cancellation throw is treated as
-        // a declined confirmation and the artifact degrades to a plain image.
+    fun aQuestionThatThrowsStoresNothing() = runTest {
         val persisted = mutableListOf<DocumentPersist>()
         val importer = importer(
-            imageDecode = { _, _ -> ImageDecodeOutcome.Decoded(byteArrayOf(7), 100, 100) },
+            imageDecode = { _, _, _ -> decoded(7, 100, 100) },
             barcodeExtract = { BarcodeDecodeResult.DecodedBarcode("CODE", ScannableFormat.Qr) },
         )
 
         val result = importer.import(
             source = source(pngBytes),
             displayLabel = "card.png",
-            confirmBarcode = { _, _ -> error("confirm UI crashed") },
+            lookForCode = true,
+            confirm = { error("confirm UI crashed") },
             persist = { persisted += it },
         )
 
-        assertThat(result).isInstanceOf(DocumentImportResult.ImportedImage::class.java)
-        val image = persisted.single() as DocumentPersist.Image
-        assertThat(image.barcodeExtraction).isEqualTo(BarcodeExtractionOutcome.Declined)
+        assertThat(result).isEqualTo(DocumentImportResult.StorageHandoffFailed)
+        assertThat(persisted).isEmpty()
     }
 
     @Test
-    fun confirmHookCancellationPropagatesOutOfImportAndPersistsNothing() = runTest {
-        // CancellationException must propagate to preserve structured concurrency (not be swallowed
-        // to a declined confirmation), and nothing is persisted because confirm runs before persist.
+    fun aCancelledQuestionPropagatesOutOfImportAndPersistsNothing() = runTest {
+        // How a host cancels the import: rethrown to preserve structured concurrency, with nothing stored.
         var persisted = false
         var propagated = false
         val importer = importer(
-            imageDecode = { _, _ -> ImageDecodeOutcome.Decoded(byteArrayOf(7), 100, 100) },
+            imageDecode = { _, _, _ -> decoded(7, 100, 100) },
             barcodeExtract = { BarcodeDecodeResult.DecodedBarcode("CODE", ScannableFormat.Qr) },
         )
 
@@ -354,7 +356,8 @@ class DocumentImporterTest {
             importer.import(
                 source = source(pngBytes),
                 displayLabel = "card.png",
-                confirmBarcode = { _, _ -> throw CancellationException("scope cancelled") },
+                lookForCode = true,
+                confirm = { throw CancellationException("scope cancelled") },
                 persist = { persisted = true },
             )
         } catch (_: CancellationException) {
@@ -366,35 +369,193 @@ class DocumentImporterTest {
     }
 
     @Test
-    fun confirmHookSeesTheDecodedPayloadBeforePersist() = runTest {
-        val confirmArgs = mutableListOf<Pair<String, ScannableFormat>>()
-        var persistedBeforeConfirm = false
-        var confirmed = false
+    fun theHostIsAskedOnceWithThePictureTheReadingAndItsSizeBeforeAnythingIsStored() = runTest {
+        val order = mutableListOf<String>()
+        val questions = mutableListOf<DocumentImportQuestion>()
+        val picture = decoded(7, 1536, 2048)
         val importer = importer(
-            imageDecode = { _, _ -> ImageDecodeOutcome.Decoded(byteArrayOf(7), 100, 100) },
-            barcodeExtract = { BarcodeDecodeResult.DecodedBarcode("SEEN-FIRST", ScannableFormat.Ean13) },
+            imageDecode = { _, _, _ -> picture },
+            barcodeExtract = { BarcodeDecodeResult.DecodedBarcode("4006381333931", ScannableFormat.Ean13) },
         )
 
         importer.import(
             source = source(pngBytes),
             displayLabel = "card.png",
-            persist = { if (!confirmed) persistedBeforeConfirm = true },
-            confirmBarcode = { payload, format ->
-                confirmArgs += payload to format
-                confirmed = true
-                true
+            lookForCode = true,
+            confirm = {
+                order += "asked"
+                questions += it
+                KEEP
+            },
+            persist = { order += "stored" },
+        )
+
+        assertThat(order).containsExactly("asked", "stored").inOrder()
+        val question = questions.single() as DocumentImportQuestion.Image
+        assertThat(question.preview).isSameInstanceAs(picture.preview)
+        assertThat(question.byteCount).isEqualTo(pngBytes.size.toLong())
+        assertThat(question.format).isEqualTo(ImageFormat.Png)
+        assertThat(question.widthPx to question.heightPx).isEqualTo(1536 to 2048)
+        val code = question.code as CodeOffer.Found
+        assertThat(code.payload to code.format).isEqualTo("4006381333931" to ScannableFormat.Ean13)
+        // What a log or a crash report would print of them.
+        assertThat("$question $code").doesNotContain("4006381333931")
+    }
+
+    @Test
+    fun theNameIsTheAnswersWhetherTheCodeIsKeptOrNot() = runTest {
+        listOf(true, false).forEach { keep ->
+            val persisted = mutableListOf<DocumentPersist>()
+            val importer = importer(
+                imageDecode = { _, _, _ -> decoded(7, 100, 100) },
+                barcodeExtract = { BarcodeDecodeResult.DecodedBarcode("CODE", ScannableFormat.Qr) },
+            )
+
+            val result = importer.import(
+                source = source(pngBytes),
+                displayLabel = "IMG_0001.png",
+                lookForCode = true,
+                confirm = { DocumentImportAnswer(label = "Gym", keepCode = keep) },
+                persist = { persisted += it },
+            )
+
+            val stored = when (result) {
+                is DocumentImportResult.ImportedBarcodedImage -> result.doc.displayLabel
+                is DocumentImportResult.ImportedImage -> result.doc.displayLabel
+                else -> error("not stored: $result")
+            }
+            assertThat(stored).isEqualTo("Gym")
+            assertThat(persisted.single().label).isEqualTo("Gym")
+            assertThat(persisted.single() is DocumentPersist.BarcodedImage).isEqualTo(keep)
+        }
+    }
+
+    @Test
+    fun aCodeNoSurfaceCouldDrawIsNotOfferedAndCannotBeKept() = runTest {
+        val refused = mapOf(
+            "a control character" to BarcodeDecodeResult.DecodedBarcode("ABC\u202E123", ScannableFormat.Qr),
+            "a wrong check digit" to BarcodeDecodeResult.DecodedBarcode("4006381333930", ScannableFormat.Ean13),
+            "past the encoder" to BarcodeDecodeResult.DecodedBarcode("\u6F22".repeat(790), ScannableFormat.Pdf417),
+        )
+
+        refused.forEach { (why, read) ->
+            val questions = mutableListOf<DocumentImportQuestion>()
+            val persisted = mutableListOf<DocumentPersist>()
+            val importer = importer(imageDecode = { _, _, _ -> decoded(7, 100, 100) }, barcodeExtract = { read })
+
+            importer.import(
+                source = source(pngBytes),
+                displayLabel = "card.png",
+                lookForCode = true,
+                confirm = { KEEP.also { _ -> questions += it } },
+                persist = { persisted += it },
+            )
+
+            val offer = (questions.single() as DocumentImportQuestion.Image).code
+            assertWithMessage(why).that(offer).isEqualTo(CodeOffer.None(BarcodeExtractionOutcome.CannotBeDrawn))
+            assertWithMessage(why).that((persisted.single() as DocumentPersist.Image).barcodeExtraction)
+                .isEqualTo(BarcodeExtractionOutcome.CannotBeDrawn)
+        }
+    }
+
+    @Test
+    fun aPdfIsAskedAboutWithItsPageAndStoredUnderTheAnswersName() = runTest {
+        val page = Bitmap.createBitmap(3, 4, Bitmap.Config.ARGB_8888)
+        val questions = mutableListOf<DocumentImportQuestion>()
+        val importer = importer(
+            pdfImport = { bytes, _, confirm, persist ->
+                val label = checkNotNull(confirm)(2, page)
+                persist(label, bytes, 2, byteArrayOf(9))
+                PdfImportResult.Imported(pdfDoc(label, bytes.size.toLong(), pageCount = 2))
             },
         )
 
-        assertThat(confirmArgs).containsExactly("SEEN-FIRST" to ScannableFormat.Ean13)
-        assertThat(persistedBeforeConfirm).isFalse()
+        val result = importer.import(
+            source = source(pdfBytes),
+            displayLabel = "scan.pdf",
+            lookForCode = true,
+            confirm = { DocumentImportAnswer("Ticket", keepCode = true).also { _ -> questions += it } },
+            persist = {},
+        )
+
+        assertThat((result as DocumentImportResult.ImportedPdf).doc.displayLabel).isEqualTo("Ticket")
+        val question = questions.single() as DocumentImportQuestion.Pdf
+        assertThat(question.preview).isSameInstanceAs(page)
+        assertThat(question.pageCount).isEqualTo(2)
+        assertThat(question.byteCount).isEqualTo(pdfBytes.size.toLong())
+    }
+
+    // -- a wallet file's restore ------------------------------------------------------
+
+    @Test
+    fun aRestoreKeepsTheCodeOnlyWhereTheDecoderReadsTheOneTheFileNames() = runTest {
+        val read = BarcodeDecodeResult.DecodedBarcode("CODE", ScannableFormat.Qr)
+        val cases = mapOf(
+            ExpectedCode("CODE", ScannableFormat.Qr) to null,
+            ExpectedCode("OTHER", ScannableFormat.Qr) to BarcodeExtractionOutcome.Declined,
+            ExpectedCode("CODE", ScannableFormat.Aztec) to BarcodeExtractionOutcome.Declined,
+            null to BarcodeExtractionOutcome.NotAttempted,
+        )
+
+        cases.forEach { (expected, leftOut) ->
+            val persisted = mutableListOf<DocumentPersist>()
+            var previewAsked = true
+            var decodes = 0
+            val importer = importer(
+                imageDecode = { _, _, withPreview ->
+                    previewAsked = withPreview
+                    ImageDecodeOutcome.Decoded(byteArrayOf(7), 100, 100)
+                },
+                barcodeExtract = { read.also { decodes++ } },
+            )
+
+            importer.restore(source(pngBytes), "card.png", expected) { persisted += it }
+
+            val stored = persisted.single()
+            assertThat((stored as? DocumentPersist.Image)?.barcodeExtraction).isEqualTo(leftOut)
+            assertThat(stored is DocumentPersist.BarcodedImage).isEqualTo(leftOut == null)
+            assertThat(stored.label).isEqualTo("card.png")
+            assertThat(previewAsked).isFalse()
+            assertThat(decodes).isEqualTo(if (expected == null) 0 else 1)
+        }
+    }
+
+    @Test
+    fun aRestoreGivesBackACodeThatCannotBeDrawn() = runTest {
+        // It was stored once, and the file and the decoder agree on it; an import would not have offered it.
+        val payload = "4006381333930"
+        val importer = importer(
+            imageDecode = { _, _, _ -> decoded(7, 100, 100) },
+            barcodeExtract = { BarcodeDecodeResult.DecodedBarcode(payload, ScannableFormat.Ean13) },
+        )
+
+        val result = importer.restore(source(pngBytes), "x", ExpectedCode(payload, ScannableFormat.Ean13)) {}
+
+        assertThat(result).isInstanceOf(DocumentImportResult.ImportedBarcodedImage::class.java)
+    }
+
+    @Test
+    fun aRestoredPdfIsStoredWithNoQuestion() = runTest {
+        var asked = true
+        val importer = importer(
+            pdfImport = { bytes, label, confirm, persist ->
+                asked = confirm != null
+                persist(label, bytes, 1, byteArrayOf(9))
+                PdfImportResult.Imported(pdfDoc(label, bytes.size.toLong(), pageCount = 1))
+            },
+        )
+
+        val result = importer.restore(source(pdfBytes), "scan.pdf", expectedCode = null) {}
+
+        assertThat((result as DocumentImportResult.ImportedPdf).doc.displayLabel).isEqualTo("scan.pdf")
+        assertThat(asked).isFalse()
     }
 
     @Test
     fun pdfWithEmbeddedBytesNeverRunsBarcodeExtraction() = runTest {
         var extractionCalled = false
         val importer = importer(
-            pdfImport = { _, _, _ -> PdfImportResult.Imported(pdfDoc("x.pdf", 10, 1)) },
+            pdfImport = { _, _, _, _ -> PdfImportResult.Imported(pdfDoc("x.pdf", 10, 1)) },
             barcodeExtract = {
                 extractionCalled = true
                 BarcodeDecodeResult.NoBarcodeFound
@@ -404,7 +565,8 @@ class DocumentImporterTest {
         importer.import(
             source = source(pdfBytes),
             displayLabel = "x.pdf",
-            confirmBarcode = { _, _ -> true },
+            lookForCode = true,
+            confirm = { KEEP },
             persist = {},
         )
         assertThat(extractionCalled).isFalse()
@@ -415,12 +577,12 @@ class DocumentImporterTest {
         var backendCalled = false
         val importer = importer(
             sdkInt = 29,
-            pdfImport = { _, _, _ ->
+            pdfImport = { _, _, _, _ ->
                 backendCalled = true
                 PdfImportResult.Rejected(DocumentRejectedKind.NotAPdf)
             },
         )
-        val result = importer.import(source(pdfBytes), "x.pdf") {}
+        val result = importer.importUnread(source(pdfBytes), "x.pdf") {}
         assertThat(result)
             .isEqualTo(DocumentImportResult.PdfRejected(DocumentRejectedKind.UnsupportedAndroidVersion))
         assertThat(backendCalled).isFalse()
@@ -435,7 +597,7 @@ class DocumentImporterTest {
             }
         }
         val importer = importer(sdkInt = 29, pdfConfig = PdfImportConfig(telemetryGuard = guard))
-        importer.import(source(pdfBytes), "x.pdf") {}
+        importer.importUnread(source(pdfBytes), "x.pdf") {}
         assertThat(events).containsExactly(DocumentRejectedKind.UnsupportedAndroidVersion)
     }
 
@@ -443,12 +605,12 @@ class DocumentImporterTest {
     fun theMemfdFloorItselfIsAccepted() = runTest {
         val importer = importer(
             sdkInt = 30,
-            pdfImport = { _, label, _ -> PdfImportResult.Imported(pdfDoc(label, 1L, 1)) },
-            imageDecode = { _, _ -> ImageDecodeOutcome.Decoded(byteArrayOf(1), 10, 10) },
+            pdfImport = { _, label, _, _ -> PdfImportResult.Imported(pdfDoc(label, 1L, 1)) },
+            imageDecode = { _, _, _ -> decoded(1, 10, 10) },
         )
-        assertThat(importer.import(source(pdfBytes), "x.pdf") {})
+        assertThat(importer.importUnread(source(pdfBytes), "x.pdf") {})
             .isInstanceOf(DocumentImportResult.ImportedPdf::class.java)
-        assertThat(importer.import(source(pngBytes), "x.png") {})
+        assertThat(importer.importUnread(source(pngBytes), "x.png") {})
             .isInstanceOf(DocumentImportResult.ImportedImage::class.java)
     }
 
@@ -459,16 +621,16 @@ class DocumentImporterTest {
         val importer = importer(
             sdkInt = 29,
             imageTelemetry = telemetry,
-            imageDecode = { _, _ ->
+            imageDecode = { _, _, _ ->
                 backendCalled = true
-                ImageDecodeOutcome.Decoded(byteArrayOf(1), 10, 10)
+                decoded(1, 10, 10)
             },
             barcodeExtract = {
                 backendCalled = true
                 BarcodeDecodeResult.NoBarcodeFound
             },
         )
-        val result = importer.import(source(pngBytes), "x.png", confirmBarcode = { _, _ -> true }) {}
+        val result = importer.import(source(pngBytes), "x.png", lookForCode = true, confirm = { KEEP }) {}
         assertThat(result)
             .isEqualTo(DocumentImportResult.ImageRejected(ImageDecodeRejectedKind.DecoderUnavailable))
         assertThat(backendCalled).isFalse()
@@ -477,7 +639,7 @@ class DocumentImporterTest {
 
     @Test
     fun unrecognizedBytesBelowTheMemfdFloorStayUnrecognized() = runTest {
-        val result = importer(sdkInt = 29).import(source(byteArrayOf(1, 2, 3)), "x.bin") {}
+        val result = importer(sdkInt = 29).importUnread(source(byteArrayOf(1, 2, 3)), "x.bin") {}
         assertThat(result).isEqualTo(DocumentImportResult.Unrecognized)
     }
 
@@ -489,7 +651,7 @@ class DocumentImporterTest {
             override fun onImportFailed(event: DocumentImportFailedEvent) { started += "failed:${event.outcome}" }
         }
         val importer = failingFactoryImporter(PdfImportConfig(telemetryGuard = guard))
-        val result = importer.import(source(pdfBytes), "x.pdf") {}
+        val result = importer.importUnread(source(pdfBytes), "x.pdf") {}
         assertThat(result).isEqualTo(DocumentImportResult.PdfRejected(DocumentRejectedKind.RendererFailed))
         assertThat(started).containsExactly("started", "failed:RendererFailed").inOrder()
     }
@@ -498,7 +660,7 @@ class DocumentImporterTest {
     fun imageSealFailureRejectsAsDecodeFailedWithTerminalTelemetry() = runTest {
         val telemetry = RecordingImageGuard()
         val importer = failingFactoryImporter(imageTelemetry = telemetry)
-        val result = importer.import(source(pngBytes), "x.png") {}
+        val result = importer.importUnread(source(pngBytes), "x.png") {}
         assertThat(result).isEqualTo(DocumentImportResult.ImageRejected(ImageDecodeRejectedKind.DecodeFailed))
         assertThat(telemetry.events).containsExactly("started", "failed:Decode").inOrder()
     }
@@ -513,21 +675,36 @@ class DocumentImporterTest {
         assertThat(result).isEqualTo(BarcodeDecodeResult.DecodeFailed(DecodeFailureReason.SourceUnreadable))
         // And the orchestrator turns that into a plain image rather than failing the import.
         val importer = importer(
-            imageDecode = { _, _ -> ImageDecodeOutcome.Decoded(byteArrayOf(7), 10, 10) },
+            imageDecode = { _, _, _ -> decoded(7, 10, 10) },
             barcodeExtract = DefaultDocumentImporter.barcodeSeam(throwingFactory, noBackend),
         )
-        val imported = importer.import(source(pngBytes), "x.png", confirmBarcode = { _, _ -> true }) {}
+        val imported = importer.import(source(pngBytes), "x.png", lookForCode = true, confirm = { KEEP }) {}
         assertThat(imported).isInstanceOf(DocumentImportResult.ImportedImage::class.java)
     }
 
     // -- helpers --------------------------------------------------------------------
 
+    /** An import that looks for no code. */
+    private suspend fun DocumentImporter.importUnread(
+        source: DocumentImportSource,
+        label: String,
+        persist: suspend (DocumentPersist) -> Unit,
+    ): DocumentImportResult = import(source, label, lookForCode = false, confirm = { KEEP }, persist = persist)
+
+    private fun decoded(thumbnail: Byte, widthPx: Int, heightPx: Int): ImageDecodeOutcome.Decoded =
+        ImageDecodeOutcome.Decoded(
+            thumbnailBytes = byteArrayOf(thumbnail),
+            widthPx = widthPx,
+            heightPx = heightPx,
+            preview = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888),
+        )
+
     @Suppress("LongParameterList")
     private fun importer(
-        pdfImport: suspend (ByteArray, String, PdfPersist) -> PdfImportResult =
-            { _, _, _ -> PdfImportResult.Rejected(DocumentRejectedKind.NotAPdf) },
-        imageDecode: suspend (ByteArray, Int) -> ImageDecodeOutcome =
-            { _, _ -> ImageDecodeOutcome.Rejected(ImageDecodeRejectedKind.NotAnImage) },
+        pdfImport: suspend (ByteArray, String, PdfConfirm?, PdfPersist) -> PdfImportResult =
+            { _, _, _, _ -> PdfImportResult.Rejected(DocumentRejectedKind.NotAPdf) },
+        imageDecode: suspend (ByteArray, Int, Boolean) -> ImageDecodeOutcome =
+            { _, _, _ -> ImageDecodeOutcome.Rejected(ImageDecodeRejectedKind.NotAnImage) },
         // Default: no barcode found, so an image import yields a plain ImportedImage. Composite
         // tests override this to a DecodedBarcode.
         barcodeExtract: suspend (ByteArray) -> BarcodeDecodeResult =
@@ -556,6 +733,7 @@ class DocumentImporterTest {
         override suspend fun import(
             source: PdfImportSource,
             displayLabel: String,
+            confirm: (suspend (Int, Bitmap) -> String)?,
             persist: suspend (String, ByteArray, Int, ByteArray) -> Unit,
         ): PdfImportResult = error("backend must not run")
     }
@@ -582,13 +760,14 @@ class DocumentImporterTest {
     private suspend fun persistedImageFor(reason: DecodeFailureReason): DocumentPersist.Image {
         val persisted = mutableListOf<DocumentPersist>()
         val importer = importer(
-            imageDecode = { _, _ -> ImageDecodeOutcome.Decoded(byteArrayOf(7), 100, 100) },
+            imageDecode = { _, _, _ -> decoded(7, 100, 100) },
             barcodeExtract = { BarcodeDecodeResult.DecodeFailed(reason) },
         )
         importer.import(
             source = source(pngBytes),
             displayLabel = "card.png",
-            confirmBarcode = { _, _ -> true },
+            lookForCode = true,
+            confirm = { KEEP },
             persist = { persisted += it },
         )
         return persisted.single() as DocumentPersist.Image
@@ -622,6 +801,9 @@ class DocumentImporterTest {
     }
 
     private companion object {
+        val KEEP = DocumentImportAnswer(label = "answered", keepCode = true)
+        val LEAVE_OUT = DocumentImportAnswer(label = "answered", keepCode = false)
+
         // Arbitrary fixed epoch-ms the injected wall clock returns, so importedAt is pinnable.
         const val FIXED_WALL_CLOCK_MS: Long = 1_700_000_000_000L
 

@@ -4,14 +4,14 @@ import `is`.walt.passes.image.android.ImageDecodeRejectedKind
 
 /**
  * The outcome of [DocumentImporter.import]. Each reject arm keeps its backend's own taxonomy (ADR 0005 I2);
- * [StorageHandoffFailed] means `persist` threw.
+ * [StorageHandoffFailed] means `confirm` or `persist` threw.
  */
 public sealed interface DocumentImportResult {
     public data class ImportedPdf(public val doc: PdfDocument) : DocumentImportResult
 
     public data class ImportedImage(public val doc: ImageDocument) : DocumentImportResult
 
-    /** An image whose isolated decode found a code that the consumer's `confirmBarcode` hook accepted. */
+    /** An image with the code the isolated decode found in it, kept by the consumer's answer or a restore's match. */
     public data class ImportedBarcodedImage(
         public val doc: BarcodedImageDocument,
     ) : DocumentImportResult
