@@ -66,7 +66,8 @@ The kernel draws no list. A consumer presents the artifact classes in a list of 
 making, built from its own item composables, whether it interleaves the classes or keeps
 each in its own section. A kernel list surface amends this document. An archive, or
 another in-app view whose items open their detail surfaces, is such a list and owes the
-same; a widget is not one. The consumer's list is permitted strictly when all five hold:
+same; a widget is not one. An in-app view that lists stored items and opens none owes
+conditions 1 to 4. The consumer's list is permitted strictly when all five hold:
 
 1. No list item of any class carries a signature or verified affordance. The trust
    ladder (a signature badge on pkpass detail surfaces, signature status in words on
@@ -290,8 +291,10 @@ item does, the class label and the pass mark included. The size and position con
 fixes for a tile are the surface's own there, the same for every entry of a class. The
 colour concession below holds for the tile as it does on the list. A bundle confirm
 shows no pass's face, so it is no import surface, and by condition 1 its rows state no
-status, as a list item states none. What the host says of the bundle as a whole, off the
-rows, is not bounded here.
+status, as a list item states none. Off the rows, the host may say of the bundle that it
+holds passes that are unverified, or that would replace a stored pass of a better
+status. It never says or implies that any is verified or comes from the organisation it
+names, and it draws no mark of approval anywhere on the surface.
 
 **Why condition 5 is not asked.** It makes a list item lead to a surface that states
 what the item is. Neither surface is a way into an entry: nothing on an entry there
@@ -301,7 +304,8 @@ pass it saves becomes a list item that meets all five.
 
 **Bounds.** On both, supplied text is bidi-isolated and clipped to its own lines, and
 neither covers nor displaces the question or its answers. The question itself carries
-none: a name joined to it could change what it asks.
+none, and is the same for every entry of a class: a name joined to it could change what
+it asks.
 
 - *Removal sheet.* It is a window of its own, over the surface it was opened from. Over
   a pkpass detail surface it is no part of that surface, as a notice is not (signature
@@ -310,10 +314,11 @@ none: a name joined to it could change what it asks.
   D6 allows. Where the tile draws from a `PassImageCache`, the sheet counts as a row of
   the item when the host clears the cache after a deletion (`passes-ui/TRUST_CLAIMS.md`
   section 6).
-- *Bundle confirm.* Every pass it would save has a row, so none is added or replaced
-  unnamed. The tile takes a colour as a pass tile does, and no image. The user has
-  accepted nothing yet, and a bundle may hold many passes (`BundleConfig`): an image on
-  each row would decode one from every pass they scroll past before they answer.
+- *Bundle confirm.* Every pass it would save has a row, reached by scrolling at most, so
+  none is added or replaced unnamed. The tile takes a colour as a pass tile does, and no
+  image. The user has accepted nothing yet, and a bundle may hold many passes
+  (`BundleConfig`): an image on each row would decode one from every pass they scroll
+  past before they answer.
 
 **Accepted residual risk.** On a bundle confirm a pass can wear a known issuer's name
 and colour while the user decides, with no status on its row and nothing to open that
@@ -330,11 +335,14 @@ its own tests that:
   mark on a pkpass one, speaks what the list speaks for it, and renders no code;
 - one pass file, carrying an image and a background colour, gives the same removal sheet
   and the same row on a bundle confirm at every signature status, with no signature or
-  verified affordance on either;
-- a bundle confirm has a row for every pass it would save, each carries the pass mark,
-  no image from the file is decoded for it, and nothing on it opens anything;
+  verified affordance on either, and no mark of approval or verified wording of the
+  host's anywhere on the bundle confirm;
+- a bundle confirm has a row for every pass it would save, reached by scrolling at most,
+  each carries the pass mark, no image from the file is decoded for it, and nothing on
+  it opens anything;
 - supplied text of any length or glyph height, or carrying bidi controls, leaves the
-  question and the answers of either surface whole and in place;
+  question and the answers of either surface whole and in place, and the question is the
+  same whatever the entry is called;
 - once a removed entry's row and its removal sheet have both left the screen, the cache
   the tile drew from has been cleared;
 - on both, a tile's image decodes only through `BoundedImage`, a document's is its
@@ -677,12 +685,14 @@ host is expected to pin the bounds with its own tests:
 
 ### C1 / C2 concession: the status words on an import surface and straight after a save
 
-Off the detail surface, two surfaces may show a pass's `PassFront` face with the badge
-off and state its signature status in words in view: an import surface, where the pass
-is not saved yet, and an *after-save surface*, which shows a pass straight after it was
-saved. On both, the words are what `signatureStatusWords` returns, drawn as bound (b) of
-the signature status concession above has them, apart from the control the next
-paragraphs allow, and three bounds hold:
+Off the detail surface, two surfaces may show a pass's face with no badge and state its
+signature status in words in view: an import surface, where the pass is not saved yet,
+and an *after-save surface*, which shows a pass straight after it was saved. On both,
+the words are what `signatureStatusWords` returns, drawn as bound (b) of the signature
+status concession above has them, apart from the control the next paragraphs allow.
+Three bounds hold on both, whether the face is `PassFront`'s or the host's own.
+`PassImportConfirm` shows the badge and a caption of its own, both the kernel's, and is
+not one of the two.
 
 - The words are in view without interaction or scrolling, above the face or where its
   height cannot move them: a pass's own text decides how tall its face is.
@@ -690,7 +700,7 @@ paragraphs allow, and three bounds hold:
   neither covers nor displaces the words or the answers.
 - Apart from the words, nothing the host writes reads as verified, and it draws no tick,
   shield, seal or other mark of approval anywhere on the surface or in a window opened
-  from it. The caption of `PassImportConfirm` is the kernel's own.
+  from it. An explanation, below, may say what the words mean.
 
 **An explanation beside the words.** The host may set a control beside the words that
 opens an explanation of them in a window of its own. The words and the control's icon
@@ -701,12 +711,12 @@ may be one control. It is allowed on these bounds:
   is said as the node's action. An icon that is a control of its own is a node of its
   own, whose label says that there is more to read and names no status.
 - The icon says that there is more to read, and looks the same wherever it shows.
-- The explanation adds to the words and never replaces, softens or contradicts them,
-  which review holds and no test can. It is the host's sentence, the same at every
-  status that has the control, so it tells no unverified status from another, and it
-  carries no text or image from the file. It never says or implies that a pass comes
-  from the organisation it names: no status establishes that (`SECURITY.md`, Known
-  residuals).
+- The explanation adds to the words and never replaces, softens or contradicts them. It
+  is the host's sentence, the same at every status that has the control, so it tells no
+  unverified status from another, and it carries no text or image from the file. It
+  never says or implies that a pass comes from the organisation it names: no status
+  establishes that (`SECURITY.md`, Known residuals). What the sentence says is for
+  review to hold, not a test.
 - Opening or closing it answers nothing: the pass is neither saved nor declined.
 
 On an import surface the control shows at every unverified status or at none, and never
@@ -723,14 +733,13 @@ import surface owed before.
 **A pass shown straight after its save.** A host may follow a save with an after-save
 surface. It is not an import surface, since the pass is stored, nor a detail surface: it
 has no Details section or "Signature" row, and nothing opens it again later. A host need
-not have one. Its words come too late to count for the routing rule above: whether a
-save asks first is the same at every status, or every path states the status before the
-save. A host that has the surface holds these bounds:
+not have one. Its words come too late to count for the routing rule above. A host that
+has the surface holds these bounds:
 
 - It is entered only straight after the save, on the pass that save stored, never from
   the list and never from a link, shortcut, widget, notification or exported intent that
-  names a stored pass. A save that stored more than one pass has none: one pass's status
-  would speak for the rest.
+  names a stored pass. An import that stored anything besides that one pass has none:
+  one pass's status would speak for the rest.
 - It states the status stored for the pass in the words, above the face, at every
   status.
 - Nothing else on it is keyed to the status: whether it shows, its title, layout, icons,
@@ -739,7 +748,7 @@ save. A host that has the surface holds these bounds:
   at every status, with one text that is true at each.
 - The ban on marks of approval covers one that means only "saved": that is said in
   words.
-- Outside the face it shows no text or image from the pass.
+- Outside the face it shows no text or image from the pass, and no user label.
 - It passes `PassFront` no `PassImageCache`, or one it creates and drops with itself.
   The user may delete the pass from the next surface, and a cache of this one's would
   keep its images past the clear that follows.
@@ -749,8 +758,8 @@ save. A host that has the surface holds these bounds:
 It informs and asks nothing. It comes after the save, so a user who does not like what
 the words say can only delete the pass, and an earlier pass the save replaced is already
 gone (signature status concession above). The face can depict a verified affordance on
-it as on any surface; the words above it are what contradicts that, and they may leave
-the screen once the user scrolls down a tall face.
+it as on any surface; the words above it are what contradicts that. On an import surface
+as on this one, the words may leave the screen once the user scrolls down a tall face.
 
 Dropping a bound amends this document. The kernel cannot see the host's chrome, so the
 host is expected to pin the bounds with its own tests:
@@ -761,9 +770,11 @@ host is expected to pin the bounds with its own tests:
   same at each and for any file;
 - on an import surface, the words are whole and in view before any scroll whatever the
   face's height, and supplied text outside the face, of any length or carrying 99
-  stacked marks on a letter, adds no ink to the words or the answers;
+  stacked marks on a letter, adds no ink to the words or the answers and moves neither;
 - the icon is the same at each unverified status, and the confirm of a verified pass
-  shows its words with no icon beside them and no mark of approval anywhere on it;
+  shows its words with no icon beside them; at every status the confirm and the
+  explanation's window carry no mark of approval and no verified wording of the host's;
+  the label of an icon that is its own control names no status;
 - opening and closing the explanation neither saves nor declines the pass;
 - for each `SignatureStatus`, an after-save surface shows the words for the stored
   status whole and in view above the face before any scroll, whatever the face's height
@@ -771,8 +782,9 @@ host is expected to pin the bounds with its own tests:
   semantics at every status apart from the words;
 - no mark of approval and no verified wording of the host's shows on an after-save
   surface, and outside the face no text or image from the pass;
-- no entry opens an after-save surface but the save of a single pass, it opens nothing
-  but the pass's detail surface, and back from there does not return to it;
+- no entry opens an after-save surface but an import that stored that one pass and
+  nothing else, it opens nothing but the pass's detail surface, back from there does not
+  return to it, and only the user closes it;
 - the after-save surface passes `PassFront` no cache, or one of its own, never the
   list's or a detail surface's.
 

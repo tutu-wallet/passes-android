@@ -269,8 +269,9 @@ its detail surfaces and, at thumbnail size, in its list tile and the window
 that asks whether to remove it (consumer list concession, condition 4, and "a
 tile off the list" in `SCANNABLE_CARD_THREAT_MODEL.md`). A code the page
 depicts can also be shown straight from that tile, at thumbnail size. At full
-screen, where a gate scan happens, the kernel shows the document alone, so a user who never expanded the row meets no provenance signal there and
-nothing contradicts what the document shows.
+screen, where a gate scan happens, the kernel shows the document alone, so a
+user who never expanded the row meets no provenance signal there and nothing
+contradicts what the document shows.
 
 **Status.** Accepted-risk for v1; the provenance signal is the user-facing
 mitigation.

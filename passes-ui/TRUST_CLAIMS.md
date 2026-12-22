@@ -31,18 +31,19 @@ derived from the status the host passes. The host states the band in words on th
 screen, since pass artwork can depict a chip or mark. On a stored pass's detail surface,
 `docs/SCANNABLE_CARD_THREAT_MODEL.md`'s signature status concession sets the words and
 the host's bounds, and lets the kernel's words sit in a collapsed Details section; on
-an import surface, and on one that shows a pass straight after its save, they show
-without interaction. On a stored pass's detail surface a host never sets the boolean, or
-picks the surface that shows the pass, by status; and it routes no pass by status to a
-save path that states none before the save. A host that opts out without stating the band breaks the
-contract.
+an import surface, and on a surface other than the detail surface that shows a pass
+straight after its save, they show without interaction or scrolling. On a stored pass's
+detail surface a host never sets the boolean, or picks the surface that shows the pass,
+by status; and it routes no pass by status to a save path that states none before the
+save. A host that opts out without stating the band breaks the contract.
 `ComposableSurfaceLockTest.passFrontHasExactlyTenUserVisibleParameters` forces a
 reviewer conversation if anyone adds a further suppression parameter.
 
 **The host's source for the words.** `signatureStatusWords(status, locale)` returns the
 kernel's words for a status. Wherever a host states the band in words, its row, an
-import surface that shows no badge and a surface shown straight after a save among them,
-it draws what the function returns, never a mapping of its own:
+import surface that shows no badge and an after-save surface among them, it draws what
+the function returns, never a mapping of its own. What it may say of a bundle as a whole
+is in the threat model's "a tile off the list" concession. The words:
 
 | Status                | Words                                   |
 |-----------------------|-----------------------------------------|
@@ -536,11 +537,11 @@ A `PassImageCache` keeps a deleted item's image bytes and decoded pixels in memo
 then, and the kernel cannot see a deletion. A cache passed to `PassFront` is held to the
 same rule. An import surface passes `PassFront` no cache, so the bytes and pixels of a
 file the user declines are not kept (ADR 0003, face amendment), and a surface that shows
-a pass straight after its save passes it none, or one of its own that it drops. A window that
+a pass straight after its save passes it none, or one of its own that it drops. A row
+that composes after the clear but before that composition decodes and keeps the image
+again, so clearing as soon as the list's data drops the item is too early. A window that
 asks whether to remove an item and draws its tile from the cache is a row of that item
-here: the clear waits until the window has left composition too. A row that composes
-after the clear but before that composition decodes and keeps the image again, so
-clearing as soon as the list's data drops the item is too early. The host's test: once a
+here: the clear waits until the window has left composition too. The host's test: once a
 deleted item's row, and any such window, has left composition, the list's cache has been
 cleared.
 
