@@ -13,12 +13,8 @@ import `is`.walt.passes.core.ScannableFormat
 internal const val BARCODE_RENDER_FAILURE_DESCRIPTION: String = "Barcode failed to render"
 
 /**
- * Per-symbology paint scale shared by ScannableCardView and CompactCodeView. The 2D
- * symbologies use [ContentScale.Fit] because they carry data on BOTH axes, so a
- * non-uniform stretch corrupts the symbol — true for Pdf417's stacked rows just as much
- * as for the square Qr and Aztec matrices, despite Pdf417's wide aspect ratio. The 1D
- * symbologies use [ContentScale.FillBounds] because their matrices are one module tall
- * and carry no data on the vertical axis.
+ * [ContentScale.Fit] where a symbology carries data on both axes, PDF417's stacked rows included, since a stretch
+ * would corrupt it; [ContentScale.FillBounds] for a linear one, whose matrix is one module tall.
  */
 internal fun ScannableFormat.barcodeContentScale(): ContentScale = when (this) {
     ScannableFormat.Qr,
@@ -33,18 +29,38 @@ internal fun ScannableFormat.barcodeContentScale(): ContentScale = when (this) {
 }
 
 /**
- * Paints a [BarcodeMatrix] into a matrix-sized ARGB_8888 bitmap. Compose scales to
- * the final dp container nearest-neighbor via `BitmapPainter(filterQuality = None)`.
- * Shared by [ScannableCardView][`is`.walt.passes.ui.ScannableCardView] and
- * [CompactCodeView][`is`.walt.passes.ui.CompactCodeView].
+ * White modules each symbology's specification asks for beside its bars, EAN-13's wider side on both.
+ * The encoder's matrices carry QR's and PDF417's whole, and about half of a linear code's; Aztec needs none.
  */
-internal fun BarcodeMatrix.toMonochromeBitmap(): Bitmap {
-    val pixels = IntArray(width * height)
+internal fun ScannableFormat.quietZoneModules(): Int = when (this) {
+    ScannableFormat.Ean13 -> 11
+    ScannableFormat.Code128, ScannableFormat.Code39 -> 10
+    ScannableFormat.UpcA -> 9
+    ScannableFormat.Qr -> 4
+    ScannableFormat.Pdf417 -> 2
+    ScannableFormat.Aztec -> 0
+}
+
+/** The white columns this matrix lacks, before its first dark one and after its last, to hold [modules] of each. */
+internal fun BarcodeMatrix.columnsMissingFrom(modules: Int): Pair<Int, Int> {
+    val columns = 0 until width
+    fun dark(x: Int) = (0 until height).any { y -> isSet(x, y) }
+    val before = columns.first(::dark)
+    val after = width - 1 - columns.last(::dark)
+    return (modules - before).coerceAtLeast(0) to (modules - after).coerceAtLeast(0)
+}
+
+/**
+ * Paints a [BarcodeMatrix] into a matrix-sized ARGB_8888 bitmap, wider by any white columns [before] and [after].
+ * Compose scales it to the final container nearest-neighbor via `BitmapPainter(filterQuality = None)`.
+ */
+internal fun BarcodeMatrix.toMonochromeBitmap(before: Int = 0, after: Int = 0): Bitmap {
+    val paintedWidth = before + width + after
+    val pixels = IntArray(paintedWidth * height) { AndroidColor.WHITE }
     for (y in 0 until height) {
-        val rowOffset = y * width
         for (x in 0 until width) {
-            pixels[rowOffset + x] = if (isSet(x, y)) AndroidColor.BLACK else AndroidColor.WHITE
+            if (isSet(x, y)) pixels[y * paintedWidth + before + x] = AndroidColor.BLACK
         }
     }
-    return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+    return Bitmap.createBitmap(pixels, paintedWidth, height, Bitmap.Config.ARGB_8888)
 }

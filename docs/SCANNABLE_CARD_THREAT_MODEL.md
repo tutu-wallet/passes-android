@@ -148,8 +148,9 @@ conditions 1 to 4. The consumer's list is permitted strictly when all five hold:
 
    Every other pixel source stays out of the list: an image the user picks to decorate
    any item, and a code rendered on any item, from a card's or composite's payload or
-   from a pass's barcode. The kernel's `CompactCodeView` is for previews off the list,
-   such as a create or import-confirm sheet, and its parameter lock
+   from a pass's barcode. The kernel's `CompactCodeView` is for surfaces off the list: a
+   small preview, or a code form's own code up to the form's full width (C2, the bound of
+   a code form), and its parameter lock
    (`ComposableSurfaceLockTest.compactCodeViewHasExactlyFourUserVisibleParameters`)
    keeps it mechanism-only there. Supplied text is covered by the residual risk below.
 5. Detail-surface provenance holds. A user-created or document item opens a detail
@@ -509,6 +510,35 @@ row or the C1 list-level distinction amends this document. A composite document'
 code, shown through the same three composables, sits on a document detail surface: the
 host holds ADR 0005 D5.T's bound for that surface, and reaches any other showing of
 that code only through it.
+
+**Bound of a code form.** A code form, on which the user types or edits a payload, or
+checks one that a camera or a shared picture filled in (C4), may draw its code at the
+form's full width through `CompactCodeView`, large enough to scan, before anything is
+saved. The user sees there that the code is right. A code not yet saved has no item, and
+so no "Pass type" row to stand beside. What bounds it instead:
+
+- The form shows the code's payload as text (C4) and draws the code of that text, in the
+  format it would save, never of an earlier text or format. Nothing on it says what the
+  code does or vouches for it.
+- It draws a code only for a payload the card validator accepts, less the white space the
+  validator trims. `CompactCodeView` takes a raw payload, and the encoder draws some the
+  validator refuses as another string than the one shown: it adds a missing check digit,
+  and a control character that reorders the text is in the code all the same.
+- It is entered only from the host's own add and edit actions, or by a picture shared to
+  the app. A deep link, shortcut, widget or any other exported intent that opens the form
+  amends this document, and so does one that fills in a payload, format or name.
+- A form that edits a stored item shows that item's code, so it is another showing under
+  (a) above: it is reached only through the item's detail surface, never from a list item
+  or a menu on one.
+
+Accepted residual risk: a code can be scanned off the form before its text has been read
+to the end, and never saved, since C4 holds back the save and not the drawing. Another app
+can send the form a picture the user did not choose to share, and its code then stands
+there in the host's own chrome. Neither leaves an item behind.
+
+Every other rule on where a code may stand is as it was. A photo confirm that shows the
+kernel's words draws no code (C4). No list item draws one at any size. A stored item's
+code at scan size stands on its detail surface or is reached through it.
 
 ### C1 / C2 concession: a pkpass's signature status in the host's Details section
 
@@ -1035,10 +1065,12 @@ rather than accepted in silence.
 
 **Status.** Mitigated, with the residuals C4 records: a form shows the payload and does
 not say what it does, a photo confirm may keep the code unless the user turns the choice
-off, and a code that acts without a scheme is not flagged at all. The mitigation is
-notice, not refusal, and holds only where the consumer meets C4 on every path that
-persists a code. A composite document restored from a wallet file can carry a URI-shaped
-code the user never saw: an accepted residual, recorded under Threat 14.
+off, and a code that acts without a scheme is not flagged at all. A code form may also
+draw the code large enough to scan before it is saved (C2, the bound of a code form).
+The mitigation is notice, not refusal, and holds only where the consumer meets C4 on
+every path that persists a code. A composite document restored from a wallet file can
+carry a URI-shaped code the user never saw: an accepted residual, recorded under Threat
+14.
 
 ### 3. Bidi / control-character spoofing in display label - Spoofing
 
@@ -1079,7 +1111,8 @@ stored payload is the decoder's reading, which the kernel cannot see that C3 pas
 it reaches a readback only as a card the host built from it through
 `ScannableCardInputValidator`. A payload the validator refuses gets none of the three
 scan-size composables, and so no readback. `CompactCodeView` and `BarcodeEncoder` still
-encode a raw payload; they draw no text.
+encode a raw payload; they draw no text, and a code form gives them none the validator
+refuses (C2, the bound of a code form).
 
 C3 admits combining marks, and marks stacked on a letter are drawn past its line.
 `ScannableCodePanel` cuts its readback short of the code above it and clips it to the
@@ -1090,8 +1123,8 @@ panel. `ScannableCardScreen` has no such cut (Status, below).
 `ScannableCodePanel(showReadback = false)` draws the code alone. That withholds a
 convenience, not a trust claim:
 
-- No control here asks a scan-size code to carry its payload in text, a format change
-  that newly flags it apart (C4). C2 already allows `ScannableCardView`, the code alone.
+- No control here asks a scan-size code to carry its payload in text, a code form (C2)
+  and a format change that newly flags it (C4) apart. C2 already allows `ScannableCardView`, the code alone.
   The readback is a convenience for a failed scan; it states no provenance and no
   status.
 - What this threat rests on is who draws a payload that is shown: the kernel, from a
@@ -1393,7 +1426,7 @@ v2"; each is deliberately absent because it re-opens a threat row above.
 | Control | Pinned by |
 |---------|-----------|
 | C1      | `ScannableCardSurfaceTest.scannableCardDoesNotShareSupertypeWithPass`; storage `PublicApiSurfaceTest` `SCANNABLE_CARDS` assertion (separate table). Consumer list concession: expected consumer-side tests, listed at the end of that concession |
-| C2      | Consumer-side: a test that the details section renders a "Pass type" row, a test that no deep link, shortcut, widget or exported intent opens a detail or scan surface directly, the list tests of the consumer list concession, the tests of the "a tile off the list" concession, the signature row tests of the signature status concession, and those of the concession on the status words on an import surface and straight after a save. Kernel: `SignatureStatusWordsTest` (the words a host's signature row draws: each status's, the four distinct, English for any other locale, one function of a status and a locale); `scannableCardScreenHasExactlyFourUserVisibleParameters` (the surface's parameter shape); for the panel, `scannableCodePanelHasExactlyThreeUserVisibleParameters` and `scannableCodePanelTakesAValidatedCardAndNoColour`, `ScannableCodePanelTest` (the readback isolated, off without hiding or silencing the code, the label never drawn or spoken, whole at twice the font scale) and, on a device, `ScannableCodePanelInstrumentedTest` (the panel white and its ink black under a dark theme whose colours, content colour, text style and selection highlight all paint in another colour; the readback drawn the same whatever the host's type carries; no ink from stacked marks on the code or outside the panel). Colour row: `ScannableCardTrustSurfaceTest.faceTintDoesNotSuppressLabelOrPayload` (and its dark-tint twin), `codePanelIsLiterallyWhiteNotAThemeTokenOrTheFaceTint`, `inkOnClearsWcagAaAgainstEveryTintIncludingTheWorstCase`, `DocumentFaceTintTest.faceTintLeavesThePageRenderRequestUnchanged`; the shared tint gate by `passes-ui-core`'s `FaceTintTest` |
+| C2      | Consumer-side: a test that the details section renders a "Pass type" row, a test that no deep link, shortcut, widget or exported intent opens a detail or scan surface directly, tests that nothing but the host's add and edit actions and a shared picture opens a code form and that no intent extra fills one in, that the form editing a stored item opens only from that item's detail surface, that a form draws a code only for a payload the card validator accepts and always for the text and format it shows, and that a photo confirm draws no code beside the kernel's words, the list tests of the consumer list concession, the tests of the "a tile off the list" concession, the signature row tests of the signature status concession, and those of the concession on the status words on an import surface and straight after a save. Kernel: `SignatureStatusWordsTest` (the words a host's signature row draws: each status's, the four distinct, English for any other locale, one function of a status and a locale); `scannableCardScreenHasExactlyFourUserVisibleParameters` (the surface's parameter shape); for the panel, `scannableCodePanelHasExactlyThreeUserVisibleParameters` and `scannableCodePanelTakesAValidatedCardAndNoColour`, `ScannableCodePanelTest` (the readback isolated, off without hiding or silencing the code, the label never drawn or spoken, whole at twice the font scale) and, on a device, `ScannableCodePanelInstrumentedTest` (the panel white and its ink black under a dark theme whose colours, content colour, text style and selection highlight all paint in another colour; the readback drawn the same whatever the host's type carries; no ink from stacked marks on the code or outside the panel). For a code form's code, `compactCodeViewHasExactlyFourUserVisibleParameters`, `QuietZoneTest` (the white each symbology asks for beside its code) and, on a device, `CompactCodeViewInstrumentedTest` (every format at a form's width reads back to its payload and format, with that white inside the view). Colour row: `ScannableCardTrustSurfaceTest.faceTintDoesNotSuppressLabelOrPayload` (and its dark-tint twin), `codePanelIsLiterallyWhiteNotAThemeTokenOrTheFaceTint`, `inkOnClearsWcagAaAgainstEveryTintIncludingTheWorstCase`, `DocumentFaceTintTest.faceTintLeavesThePageRenderRequestUnchanged`; the shared tint gate by `passes-ui-core`'s `FaceTintTest` |
 | C3      | Consumer-side (expected): a test that the host draws no payload text of its own on a detail or scan surface or on a photo confirm (Threat 4). Kernel: length-cap, charset and Cf/Cc rejection unit tests; `theTwoDimensionalFormatsEncodeAtTheirValidatorCap`, `theTwoDimensionalFormatsRoundTripAtTheirValidatorCap`, `BarcodeEncoderRoundTripTest.nonAsciiPayloadsSurviveOnTheCharsetPinnedFormats`, `BarcodeEncoderCharsetTest`; `noFormatIsDecodeOnly` and `isCreatableAgreesWithWhatTheValidatorAccepts`; byte-capable charset rules in `ScannableFormatConstraintsTest` |
 | C4      | `QrPayloadClassifierTest`, `BarcodeCreateConfirmSheetTest`; consumer-side (expected), tests that a form shows the whole payload at the longest length C3 admits and at twice the font scale, saves nothing before every line of it has been on screen, with the longest payload pasted and the caret at its end, asks that again after a second reading or paste, does not save on the keyboard's Done key, on a reading or on the second tap of a double tap that opened it, writes the payload and format it showed, and says nothing of its own about what the code does; that a photo confirm shows and speaks the kernel's words, whole and before any scroll, whenever the code can be saved, for a flagged code and for one that is not, saves no code with the choice off or on an activation made before the words were there or in the first moment after, clips what they quote to its box, fits the words for a code of ordinary length at twice the font scale, and does not offer a code the validator refuses, the encoder cannot draw or the words do not fit; that a format change that newly flags the payload has the kernel's readback on screen when its control can be used, afresh for each format; that no such surface carries a mark of approval or saves by closing; and that a flagged card code is not saved unconfirmed on restore |
 | C5      | Encoder integration test; decode confinement by the isolated-decode tests (`BarcodeDecodeServiceInstrumentedTest`, `YPlaneFrameDecodeTest`); the stored list thumbnail by `ImageThumbnailInstrumentedTest` (fits the 600 x 800 box), `PdfImporterTest` (page 0 requested at 600 x 800) and `BoundedImageDecodeInstrumentedTest.aStoredDocumentThumbnailDecodesAtTileBounds` (PNGs encoded as the importers encode them decode at tile bounds); and, consumer-side, an instrumented composite-import test (no host-process decode of source bytes) and a guard test that no CameraX `ImageCapture` appears in the consumer's `src/main` |

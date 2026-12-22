@@ -21,11 +21,13 @@ import `is`.walt.passes.core.EncodeResult
 import `is`.walt.passes.core.ScannableFormat
 import `is`.walt.passes.ui.internal.BARCODE_RENDER_FAILURE_DESCRIPTION
 import `is`.walt.passes.ui.internal.barcodeContentScale
+import `is`.walt.passes.ui.internal.columnsMissingFrom
+import `is`.walt.passes.ui.internal.quietZoneModules
 import `is`.walt.passes.ui.internal.toMonochromeBitmap
 
 /**
- * Compact `(payload, format)` render for sizes below [ScannableCardView]'s minimums; the caller sizes it.
- * Mechanism only, for previews off the list: no label, caption or signature affordance composes here.
+ * A `(payload, format)` code at the caller's size: small off a list, or as wide as a code form, never on a list item.
+ * Mechanism only, no label, caption or signature affordance; `SCANNABLE_CARD_THREAT_MODEL.md` C2 bounds both uses.
  */
 @Composable
 public fun CompactCodeView(
@@ -36,7 +38,10 @@ public fun CompactCodeView(
 ) {
     val bitmap = remember(payload, format) {
         when (val result = BarcodeEncoder.encode(payload, format)) {
-            is EncodeResult.Success -> result.matrix.toMonochromeBitmap()
+            is EncodeResult.Success -> {
+                val (before, after) = result.matrix.columnsMissingFrom(format.quietZoneModules())
+                result.matrix.toMonochromeBitmap(before, after)
+            }
             is EncodeResult.Failure -> null
         }
     }
@@ -83,6 +88,7 @@ private fun ScannableFormat.compactMinSizeDp(): Pair<Int, Int> = when (this) {
     -> 96 to 32
 }
 
+/** White on all four sides, past the symbology's own quiet zone, which the bitmap holds. */
 private val QUIET_ZONE_PADDING = 8.dp
 
 /** Literally white, never a theme token, so the code scans in dark mode. Internal so the smoke test pins it. */

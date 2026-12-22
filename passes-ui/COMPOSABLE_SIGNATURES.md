@@ -375,6 +375,37 @@ bounds of `docs/SCANNABLE_CARD_THREAT_MODEL.md`, C2, for a card, or of ADR 0005 
 for a composite. Where it shows a code it draws no payload text of its own, on a
 detail or scan surface or on a photo confirm (the same threat model, Threat 4).
 
+## Compact code
+
+For a code off the list, in a size the host picks: a small preview, or the code on a form
+where the user types, scans or edits it, up to the form's full width and before it is
+saved. The bounds are in `docs/SCANNABLE_CARD_THREAT_MODEL.md`, C2: never on a list item,
+none on a photo confirm that shows the kernel's words, on a form only for a payload the
+card validator accepts, and a form that edits a stored item is reached only through that
+item's detail surface.
+
+```kotlin
+/**
+ * [payload]'s code in [format], on literal white, as large as [modifier] makes it.
+ * Inside that size it keeps the white its symbology asks for beside the code, and 8 dp
+ * on every side past it. A linear code fills the height; the others keep their shape.
+ *
+ * A raw payload, not a `ScannableCard`: it draws no text, label, caption or signature
+ * affordance. A payload that cannot be encoded leaves a described blank of the same size.
+ */
+@Composable
+public fun CompactCodeView(
+    payload: String,
+    format: ScannableFormat,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+)
+```
+
+A code is only as readable as its modules are wide. A linear payload near its cap of 80
+characters can ask for about a thousand modules, more than a phone's width has pixels to
+draw apart, and may then draw a code no scanner reads, here as on the scan-size surfaces.
+
 ## Security confirmation sheets
 
 Each sheet displays the verbatim target string from its [SecurityIntent], the source
