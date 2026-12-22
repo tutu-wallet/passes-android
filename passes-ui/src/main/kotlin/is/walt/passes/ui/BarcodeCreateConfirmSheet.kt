@@ -45,7 +45,7 @@ import `is`.walt.passes.ui.theme.toComposeColor
  * is pinned by `ComposableSurfaceLockTest`; a future neighbor refactor that resyncs
  * the two will trip the lock. The dialog runs between input validation and
  * persistence so a payload classified by [QrPayloadKind] as auto-acting on a future
- * scanner phone cannot land in the wallet without an explicit confirm tap.
+ * scanner phone does not land in the wallet without an explicit confirm tap where a host raises it.
  *
  * Triggered for the byte-capable symbologies only - linear formats do not auto-act when
  * scanned and skip this gate at the caller, via [requiresCreateConfirmation].
@@ -223,10 +223,9 @@ private fun BarcodeCreateActions(
 }
 
 /**
- * Whether [BarcodeCreateConfirmSheet] should be invoked for this payload in [format].
+ * Whether threat model control C4 has this payload put to the user before it is saved in [format].
  * False for [QrPayloadKind.PlainText], which has nothing to confirm, and false for the 1D
- * symbologies, which no scanner auto-acts on. Callers branch on this to persist directly
- * without showing a no-op sheet.
+ * symbologies, which no scanner auto-acts on.
  *
  * [format] is a parameter rather than an assumed `Qr` because Pdf417 and Aztec carry the
  * same actionable URIs QR does, and assuming the format is the C4 gate's silent-bypass risk.

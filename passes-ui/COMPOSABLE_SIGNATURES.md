@@ -373,8 +373,7 @@ refuses gets no panel. The validator trims the payload, so a decoded value with
 surrounding whitespace is drawn without it. A host that shows the panel holds the
 bounds of `docs/SCANNABLE_CARD_THREAT_MODEL.md`, C2, for a card, or of ADR 0005 D5.T
 for a composite. Where it shows a code it draws no payload text of its own, on a
-detail or scan surface or on a composite's import confirmation (the same threat
-model, Threat 4).
+detail or scan surface or on a photo confirm (the same threat model, Threat 4).
 
 ## Security confirmation sheets
 
@@ -428,6 +427,10 @@ sheet AND calls `onConfirm`; dismissal closes WITHOUT firing `onConfirm`.
 
 ## Create-time URI confirmation gate (byte-capable formats)
 
+On its way out. A code form, a photo confirm and a format change may each meet C4 of
+`docs/SCANNABLE_CARD_THREAT_MODEL.md` on its own surface; the sheet stays until no host
+raises it and the kernel returns its words as text. `requiresCreateConfirmation` stays.
+
 ```kotlin
 /**
  * Create-time URI-scheme confirmation gate for a `ScannableCard`. Shown by the
@@ -458,9 +461,9 @@ public fun BarcodeCreateConfirmSheet(
 )
 
 /**
- * Returns `false` for [QrPayloadKind.PlainText] and for the 1D symbologies, which
- * no scanner auto-acts on. Consumer create flows branch on this to persist
- * directly without invoking the gate. [format] is a parameter rather than an
+ * Whether C4 has this payload put to the user before it is saved in [format]. `false`
+ * for [QrPayloadKind.PlainText] and for the 1D symbologies, which no scanner auto-acts
+ * on. [format] is a parameter rather than an
  * assumed `Qr` so that a roster member added later is a compile error here rather
  * than a gate that quietly stops covering a format (C4).
  */
@@ -570,7 +573,7 @@ security-policy edit, not a refactor:
    public function here that takes `ImageBytes`.
 5. The security confirmation sheets do not accept a "skip confirmation" parameter.
    The host's outbound `Intent` fires only on user confirm.
-6. `BarcodeCreateConfirmSheet` does not accept a `skipConfirmation`, per-arm
+6. While it ships, `BarcodeCreateConfirmSheet` does not accept a `skipConfirmation`, per-arm
    silence flag, or "auto-confirm safe arms" toggle. PlainText is the only arm
    that short-circuits the gate, and that branch lives in the composable, not
    in a caller-visible parameter.
@@ -579,7 +582,7 @@ security-policy edit, not a refactor:
    text takes the host's type but no paint from it and cannot be selected: the panel
    is white and its text painted black, a colour glyph in the payload aside.
    `showReadback` hides the payload text and nothing else; the readback states
-   no claim, so turning it off suppresses none
-   (`docs/SCANNABLE_CARD_THREAT_MODEL.md`, Threat 4). No parameter hides the code.
-   What a host's own `modifier` draws over or says about the panel is outside this, as
+   no claim, so turning it off suppresses none (`docs/SCANNABLE_CARD_THREAT_MODEL.md`,
+   Threat 4), except on a format change that newly flags the code, where C4 needs it on.
+   No parameter hides the code. What a host's own `modifier` draws over or says about the panel is outside this, as
    on every composable here.
