@@ -33,14 +33,14 @@ public sealed interface QrPayloadKind {
     public object PlainText : QrPayloadKind
 
     /**
-     * `http` or `https` URL. [host] is null where `java.net.URI` finds none: a link it refuses, such
-     * as one with a space in it, or a host past ASCII. [raw] preserves the original string verbatim —
+     * `http` or `https` URL. [host] is null where `java.net.URI` finds none before the path, as for a
+     * name past ASCII or one beside a backslash. [raw] preserves the original string verbatim —
      * no normalization, no IDN conversion, no Punycode unwrapping — so the preview UI shows
      * the user exactly what a future scanner would receive.
      */
     public data class Url(val scheme: String, val host: String?, val raw: String) : QrPayloadKind
 
-    /** `tel:` payload. [number] is the raw substring after the scheme. */
+    /** `tel:` payload. [number] is all that follows the scheme, a `?` included: a dialer keeps the digits after it. */
     public data class Phone(val number: String) : QrPayloadKind
 
     /** `sms:` payload. [number] is the raw substring after the scheme, stripped of any `?` query tail. */
@@ -53,7 +53,8 @@ public sealed interface QrPayloadKind {
     public data class Geo(val coords: String) : QrPayloadKind
 
     /**
-     * `WIFI:` payload. [ssid] is the network name; null if the payload omits the `S:` field.
+     * `WIFI:` payload. [ssid] is the network name; null if the payload has no `S:` field or more
+     * than one place a scanner may read as it.
      *
      * CRITICAL: the password field (`P:`) is deliberately NOT modeled here even though it
      * is present in the source string. The classifier output flows to a preview dialog

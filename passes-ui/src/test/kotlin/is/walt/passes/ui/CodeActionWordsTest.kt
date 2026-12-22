@@ -29,7 +29,7 @@ class CodeActionWordsTest {
             "mailto:hello@adgang.example?subject=hej" to ("It emails" to "hello@adgang.example"),
             "geo:55.6761,12.5683" to ("It opens a map at" to "55.6761,12.5683"),
             "WIFI:T:WPA;S:Adgang Guest;P:hunter2;;" to ("It joins the Wi-Fi network" to "Adgang Guest"),
-            "WIFI:T:WPA;P:hunter2;;" to ("It joins an unnamed Wi-Fi network" to null),
+            "WIFI:T:WPA;P:hunter2;;" to ("It joins a Wi-Fi network with no clear name" to null),
             "bitcoin:$BITCOIN_ADDRESS?amount=1" to ("It starts a Bitcoin payment to" to BITCOIN_ADDRESS),
             "ethereum:$ETHEREUM_ADDRESS" to ("It starts an Ethereum payment to" to ETHEREUM_ADDRESS),
             "magnet:?xt=urn:btih:abc" to ("It starts a torrent download" to null),
@@ -74,7 +74,14 @@ class CodeActionWordsTest {
     @Test
     fun theWifiPasswordIsNeverInTheWords() {
         val payloads =
-            listOf("WIFI:T:WPA;S:Guest;P:hunter2;;", "WIFI:P:hunter2;;", "WIFI:S:;P:hunter2;;", "wifi:hunter2")
+            listOf(
+                "WIFI:T:WPA;S:Guest;P:hunter2;;",
+                "WIFI:P:hunter2;;",
+                "WIFI:S:;P:hunter2;;",
+                "wifi:hunter2",
+                """WIFI:S:Guest\;P:hunter2;;""",
+                """WIFI:P:my\;S:hunter2;;""",
+            )
 
         payloads.forEach { payload ->
             val words = codeActionWords(payload, ScannableFormat.Qr, ENGLISH)
@@ -98,6 +105,9 @@ class CodeActionWordsTest {
             "https://xn--pple-43d.example/" to "xn--pple-43d.example",
             "https://evil.example./x" to "evil.example",
             "HTTPS://EVIL.EXAMPLE/X" to "evil.example",
+            "https://bank.example@evil.example/a b" to "evil.example",
+            "https://bank.example@evil.example/##" to "evil.example",
+            "https://bank.example\u2215login@evil.example/|" to "evil.example",
         )
 
         hosts.forEach { (link, host) ->
@@ -111,11 +121,8 @@ class CodeActionWordsTest {
         val links = listOf(
             "https://\u0430pple.example$tail",
             "https://b\u00FCcher.example$tail",
-            "https://foo_bar.example$tail",
             "https://a@b@evil.example$tail",
             "https://%65vil.example$tail",
-            "https://evil.example/a b$tail",
-            "https://evil.example/|x$tail",
             "https://evil.example\\@bank.example$tail",
             "https:evil.example$tail",
             "https:///evil.example$tail",
@@ -128,57 +135,90 @@ class CodeActionWordsTest {
     // -- What is quoted ------------------------------------------------------------------------------
 
     @Test
-    fun aHostNumberOrAddressIsNeverCut() {
+    fun whatSaysWhereACodeLeadsIsNeverCut() {
         val long = "1".repeat(300)
         val host = "a.".repeat(100) + "evil.example"
-
-        assertThat(wordsFor("https://$host/x").second).isEqualTo(host)
-        assertThat(wordsFor("tel:$long").second).isEqualTo(long)
-        assertThat(wordsFor("sms:$long").second).isEqualTo(long)
-        assertThat(wordsFor("mailto:$long@a.example").second).isEqualTo("$long@a.example")
-        assertThat(wordsFor("geo:$long,1").second).isEqualTo("$long,1")
-        assertThat(wordsFor("bitcoin:$long").second).isEqualTo(long)
-        assertThat(wordsFor("ethereum:$long").second).isEqualTo(long)
-        // An app link names a host of its own, which an app may open.
-        assertThat(wordsFor("intent://$host/x#Intent;end").second).startsWith("intent://$host")
-        assertThat(wordsFor("foo://$host/x?y=$long").second).startsWith("foo://$host")
-    }
-
-    @Test
-    fun anythingElseIsCutAfter48CharactersAndSaysSo() {
-        val rest = "x".repeat(300)
-        val cut = mapOf(
-            "WIFI:S:$rest;;" to "x".repeat(48) + "\u2026",
-            "market:$rest" to "x".repeat(48) + "\u2026",
-            "foo:$rest" to "foo:" + "x".repeat(44) + "\u2026",
-            "geo:1,2?q=$rest" to "1,2?q=" + "x".repeat(42) + "\u2026",
-            "smsto:+4512345678:$rest" to "+4512345678:" + "x".repeat(36) + "\u2026",
+        val whole = mapOf(
+            "https://$host/x" to host,
+            "tel:$long" to long,
+            "sms:$long" to long,
+            "smsto:+4512345678:$long" to "+4512345678:$long",
+            "mailto:$long@a.example" to "$long@a.example",
+            "geo:1,2?q=$long" to "1,2?q=$long",
+            "WIFI:S:$long;;" to long,
+            "bitcoin:$long" to long,
+            "ethereum:$long" to long,
+            "market://details?x=$long&id=com.evil.app" to "details?x=$long&id=com.evil.app",
+            "intent:#Intent;x=$long;S.browser_fallback_url=https://evil.example;end" to
+                "intent:#Intent;x=$long;S.browser_fallback_url=https://evil.example;end",
         )
 
-        cut.forEach { (payload, quoted) ->
+        whole.forEach { (payload, quoted) ->
             assertWithMessage(payload).that(wordsFor(payload).second).isEqualTo(quoted)
         }
-        assertThat(wordsFor("WIFI:S:${"x".repeat(48)};;").second).isEqualTo("x".repeat(48))
     }
 
     @Test
-    fun aCutNeverLeavesHalfACharacter() {
-        val quoted = wordsFor("WIFI:S:${"x".repeat(47)}\uD83D\uDE00\uD83D\uDE00;;").second
+    fun aQueryThatCanLeadElsewhereHasTheWholePayloadQuoted() {
+        listOf(
+            "bitcoin:$BITCOIN_ADDRESS?amount=1&lightning=lnbc1evil",
+            "bitcoin:$BITCOIN_ADDRESS?r=https://evil.example/pay",
+            "bitcoin:$BITCOIN_ADDRESS?%6cightning=lnbc1evil",
+            "ethereum:$ETHEREUM_ADDRESS@1/transfer?address=0xbad&uint256=1e9",
+            "ethereum:$ETHEREUM_ADDRESS?address=0xbad",
+            "sms://open?addresses=+4590012345&body=YES",
+            "mailto:hello@bank.example?to=evil@evil.example",
+            "mailto:hello@bank.example?subject=x&BCC=evil@evil.example",
+        ).forEach { payload -> assertWithMessage(payload).that(wordsFor(payload).second).isEqualTo(payload) }
+    }
 
-        assertThat(quoted).isEqualTo("x".repeat(47) + "\u2026")
+    @Test
+    fun aQueryThatCannotLeadElsewhereIsLeftOut() {
+        val parts = mapOf(
+            "bitcoin:$BITCOIN_ADDRESS?amount=1&label=a&message=b" to BITCOIN_ADDRESS,
+            "ethereum:$ETHEREUM_ADDRESS@1?value=1e18&gas=1" to "$ETHEREUM_ADDRESS@1",
+            "mailto:hello@adgang.example?subject=a&body=b" to "hello@adgang.example",
+        )
+
+        parts.forEach { (payload, part) ->
+            assertWithMessage(payload).that(wordsFor(payload).second).isEqualTo(part)
+        }
+    }
+
+    @Test
+    fun aNumberIsQuotedWithAllADialerWouldKeep() {
+        assertThat(wordsFor("tel:112?0900123456").second).isEqualTo("112?0900123456")
+        assertThat(wordsFor("sms:+4511111111:${"a".repeat(51)},+45900123456?body=YES").second).endsWith(",+45900123456")
+    }
+
+    @Test
+    fun onlyTextWithAnUnknownSchemeIsCutAfter48CharactersAndSaysSo() {
+        val rest = "x".repeat(300)
+        val host = "a.".repeat(100) + "evil.example"
+
+        assertThat(wordsFor("foo:$rest").second).isEqualTo("foo:" + "x".repeat(44) + "\u2026")
+        assertThat(wordsFor("foo:" + "x".repeat(44)).second).isEqualTo("foo:" + "x".repeat(44))
+        assertThat(wordsFor("foo://$host/$rest").second).isEqualTo("foo://$host\u2026")
+        // Never half a character.
+        val emojiAtTheCut = "foo:" + "x".repeat(43) + "\uD83D\uDE00"
+        assertThat(wordsFor(emojiAtTheCut + rest).second).isEqualTo("foo:" + "x".repeat(43) + "\u2026")
     }
 
     @Test
     fun aHiddenCharacterIsWrittenOutAndNoneActs() {
         assertThat(wordsFor("tel:123\u202E456").second).isEqualTo("123[U+202E]456")
-        assertThat(wordsFor("https://evil.example/a b\u200B").second).isEqualTo("https://evil.example/a b[U+200B]")
+        assertThat(wordsFor("https://evil.example\u200B/").second).isEqualTo("https://evil.example[U+200B]/")
+        // A blank by design: it leaves a gap, or nothing at all.
+        assertThat(wordsFor("tel:+45\u3164123").second).isEqualTo("+45[U+3164]123")
+        // What gives an emoji its colours stays, and so does a space.
+        assertThat(wordsFor("WIFI:S:Caf\u00E9 \u2615\uFE0F;;").second).isEqualTo("Caf\u00E9 \u2615\uFE0F")
         assertThat(wordsFor("WIFI:S:Guest\u2029It is safe;;").second).isEqualTo("Guest[U+2029]It is safe")
         assertThat(wordsFor("foo:\uDB40\uDC01").second).isEqualTo("foo:[U+E0001]")
     }
 
     @Test
     fun theQuotedPartIsIsolatedAndAPayloadCannotCloseTheIsolate() {
-        val payloads = listOf("tel:1${PDI}2", "WIFI:S:$PDI$FSI;;", "foo:${"x$PDI".repeat(100)}", "https://a.example")
+        val payloads = listOf("tel:1${PDI}2", "WIFI:S:a$PDI$FSI;;", "foo:${"x$PDI".repeat(100)}", "https://a.example")
 
         payloads.forEach { payload ->
             val quoted = checkNotNull(codeActionWords(payload, ScannableFormat.Qr, ENGLISH).quoted)
@@ -195,7 +235,9 @@ class CodeActionWordsTest {
         val nameless = listOf("tel:", "sms: ", "mailto:?subject=x", "geo:", "bitcoin:?amount=1", "ethereum:", "market:")
 
         nameless.forEach { payload -> assertWithMessage(payload).that(wordsFor(payload).second).isEqualTo(payload) }
-        assertThat(wordsFor("WIFI:S: ;P:x;;")).isEqualTo("It joins an unnamed Wi-Fi network" to null)
+        listOf(" ", "\u3164", "\u2800").forEach { blank ->
+            assertThat(wordsFor("WIFI:S:$blank;P:x;;")).isEqualTo("It joins a Wi-Fi network with no clear name" to null)
+        }
     }
 
     // -- The locale --------------------------------------------------------------------------------

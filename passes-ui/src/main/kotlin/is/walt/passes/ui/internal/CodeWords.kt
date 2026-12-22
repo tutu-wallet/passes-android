@@ -1,6 +1,7 @@
 package `is`.walt.passes.ui.internal
 
 import `is`.walt.passes.core.PassLocale
+import `is`.walt.passes.core.QrPayloadClassifier
 import `is`.walt.passes.core.QrPayloadKind
 import `is`.walt.passes.core.ScannableFormat
 import `is`.walt.passes.ui.FieldLinkScanner
@@ -23,7 +24,7 @@ internal object EnglishCodeWords : CodeWords {
         is QrPayloadKind.Mailto -> "It emails"
         is QrPayloadKind.Geo -> "It opens a map at"
         is QrPayloadKind.Wifi ->
-            if (kind.isNamed()) "It joins the Wi-Fi network" else "It joins an unnamed Wi-Fi network"
+            if (kind.isNamed()) "It joins the Wi-Fi network" else "It joins a Wi-Fi network with no clear name"
         is QrPayloadKind.Bitcoin -> "It starts a Bitcoin payment to"
         is QrPayloadKind.Ethereum -> "It starts an Ethereum payment to"
         QrPayloadKind.Magnet -> "It starts a torrent download"
@@ -53,32 +54,39 @@ internal fun codeWordsFor(locale: PassLocale): CodeWords = CODE_WORDS_BY_LANGUAG
 internal fun quotedFrom(kind: QrPayloadKind, payload: String): String? {
     val part = kind.part(payload) ?: return null
     // A sentence that waits for a name never gets a blank one.
-    return FieldLinkScanner.spellOutHazards(part.ifBlank { payload })
+    return FieldLinkScanner.spellOutHazards(if (part.isBlankToTheEye()) payload else part, ::isHidden)
 }
 
-/** Whole for a host, a number and an address, and for a link whose host cannot be read; else no longer than the cap. */
+/** What tells the reader where the code leads, whole; the whole payload where more of it than that may decide. */
 @Suppress("CyclomaticComplexMethod")
 private fun QrPayloadKind.part(payload: String): String? = when (this) {
     is QrPayloadKind.Url -> host?.lowercase(Locale.ROOT)?.removeSuffix(".") ?: payload
     is QrPayloadKind.Phone -> number
-    // `smsto:` carries the message after the number.
-    is QrPayloadKind.Sms -> number.shortened(whole = number.substringBefore(':').length)
-    is QrPayloadKind.Mailto -> address
-    is QrPayloadKind.Geo -> coords.shortened(whole = coords.substringBefore('?').length)
-    is QrPayloadKind.Wifi -> ssid?.takeIf { isNamed() }?.shortened()
-    is QrPayloadKind.Bitcoin -> address
-    is QrPayloadKind.Ethereum -> address
+    is QrPayloadKind.Sms -> number.unlessRedirected(payload, "body")
+    is QrPayloadKind.Mailto -> address.unlessRedirected(payload, "subject", "body")
+    is QrPayloadKind.Geo -> coords
+    is QrPayloadKind.Wifi -> ssid?.takeIf { isNamed() }
+    is QrPayloadKind.Bitcoin -> address.unlessRedirected(payload, "amount", "label", "message")
+    // A path calls a contract, and names the one paid in its query.
+    is QrPayloadKind.Ethereum ->
+        if ('/' in address) payload else address.unlessRedirected(payload, "value", "gas", "gaslimit", "gasprice")
     QrPayloadKind.Magnet, QrPayloadKind.PlainText -> null
-    is QrPayloadKind.Market -> productId.shortened()
-    is QrPayloadKind.Intent -> raw.shortened(whole = raw.authorityEnd())
-    is QrPayloadKind.UnknownScheme -> raw.shortened(whole = raw.authorityEnd())
+    is QrPayloadKind.Market -> productId
+    is QrPayloadKind.Intent -> raw
+    is QrPayloadKind.UnknownScheme -> raw.shortened()
 }
 
-private fun QrPayloadKind.Wifi.isNamed(): Boolean = !ssid.isNullOrBlank()
+private fun QrPayloadKind.Wifi.isNamed(): Boolean = ssid?.isBlankToTheEye() == false
 
-/** Cut with an ellipsis past [QUOTE_LENGTH], never inside the first [whole] characters or inside one character. */
-private fun String.shortened(whole: Int = 0): String {
-    val keep = maxOf(whole, QUOTE_LENGTH)
+/** This part, or [payload] when its query holds a key past [harmless]: a second recipient, or another way to pay. */
+private fun String.unlessRedirected(payload: String, vararg harmless: String): String {
+    val keys = payload.substringAfter('?', "").split('&').map { it.substringBefore('=').lowercase(Locale.ROOT) }
+    return if (keys.all { it.isEmpty() || it in harmless }) this else payload
+}
+
+/** Cut with an ellipsis past [QUOTE_LENGTH], but not inside the host of a `scheme://host/` or inside a character. */
+private fun String.shortened(): String {
+    val keep = maxOf(authorityEnd(), QUOTE_LENGTH)
     if (length <= keep) return this
     val end = if (this[keep - 1].isHighSurrogate()) keep - 1 else keep
     return substring(0, end) + "\u2026"
@@ -90,5 +98,12 @@ private fun String.authorityEnd(): Int {
     return indexOfAny(charArrayOf('/', '\\', '?', '#'), start + "://".length).takeIf { it >= 0 } ?: length
 }
 
-/** Longer than any Wi-Fi name, which is 32 bytes at most. */
+private fun String.isBlankToTheEye(): Boolean = codePoints().allMatch(QrPayloadClassifier::drawsNothing)
+
+/** Whether a character draws nothing, but for the space and what gives an emoji its colours. */
+private fun isHidden(codePoint: Int): Boolean =
+    QrPayloadClassifier.drawsNothing(codePoint) && codePoint != ' '.code && codePoint !in VARIATION_SELECTORS
+
 private const val QUOTE_LENGTH = 48
+
+private val VARIATION_SELECTORS = 0xFE00..0xFE0F

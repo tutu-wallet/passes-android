@@ -5,7 +5,7 @@ import java.net.URISyntaxException
 
 /**
  * Names what a phone would do with a payload, by its URI scheme, matched in any letter case. Any string maps to
- * some arm: a link the parser refuses is a [QrPayloadKind.Url] with no host, a string with no scheme
+ * some arm: a link whose host cannot be read is a [QrPayloadKind.Url] with none, a string with no scheme
  * [QrPayloadKind.PlainText]. No network call, normalization or redirect.
  *
  * Leading control, format, separator and blank characters are skipped to find the scheme; `raw` keeps them.
@@ -15,6 +15,10 @@ public object QrPayloadClassifier {
     // An RFC 3986 scheme and its `:`, without which a bare number would not be plain text.
     private val schemeRegex = Regex("^([a-zA-Z][a-zA-Z0-9+.\\-]*):")
 
+    private val authorityRegex = Regex("^[a-zA-Z]+://[^/?#]*")
+
+    private val ssidKeyRegex = Regex("S:", RegexOption.IGNORE_CASE)
+
     public fun classify(payload: String): QrPayloadKind {
         val text = payload.withoutInvisibleStart()
         val match = schemeRegex.find(text) ?: return QrPayloadKind.PlainText
@@ -23,8 +27,8 @@ public object QrPayloadClassifier {
         val afterScheme = text.substring(match.range.last + 1)
 
         return when (scheme) {
-            "http", "https" -> classifyHttp(scheme, text, raw = payload)
-            "tel" -> QrPayloadKind.Phone(afterScheme.substringBefore("?"))
+            "http", "https" -> QrPayloadKind.Url(scheme, hostOf(text), raw = payload)
+            "tel" -> QrPayloadKind.Phone(afterScheme)
             "sms", "smsto" -> QrPayloadKind.Sms(afterScheme.substringBefore("?"))
             "mailto" -> QrPayloadKind.Mailto(afterScheme.substringBefore("?"))
             "geo" -> QrPayloadKind.Geo(afterScheme)
@@ -38,19 +42,14 @@ public object QrPayloadClassifier {
         }
     }
 
-    private fun classifyHttp(
-        scheme: String,
-        text: String,
-        raw: String,
-    ): QrPayloadKind {
-        val host =
-            try {
-                URI(text).host
-            } catch (_: URISyntaxException) {
-                // A browser may open what this parser refuses, so it stays a link.
-                null
-            }
-        return QrPayloadKind.Url(scheme = scheme, host = host, raw = raw)
+    // Read from the authority alone: the parser refuses a whole link for its path, which says nothing of the host.
+    private fun hostOf(link: String): String? {
+        val authority = authorityRegex.find(link)?.value ?: return null
+        return try {
+            URI(authority).host
+        } catch (_: URISyntaxException) {
+            null
+        }
     }
 
     // By code point: a format character outside the BMP is two surrogate Chars, neither of them a format character.
@@ -58,45 +57,34 @@ public object QrPayloadClassifier {
         var start = 0
         while (start < length) {
             val codePoint = codePointAt(start)
-            if (!isInvisible(codePoint)) break
+            if (!drawsNothing(codePoint)) break
             start += Character.charCount(codePoint)
         }
         return substring(start)
     }
 
-    private fun isInvisible(codePoint: Int): Boolean =
+    /** Whether [codePoint] leaves no ink: a control, format or separator character, or one that is blank by design. */
+    public fun drawsNothing(codePoint: Int): Boolean =
         Character.getType(codePoint).toByte() in INVISIBLE_TYPES || INVISIBLE_RANGES.any { codePoint in it }
 
     // WIFI:T:<auth>;S:<ssid>;P:<password>;H:<hidden>;; with `\` escaping `;`, `,`, `:`, `\` and `"`.
+    // Scanners disagree on which of several `S:` is the name, so one is read only where it is alone.
     private fun classifyWifi(body: String): QrPayloadKind {
-        val ssidStart = findFieldStart(body, "S:") ?: return QrPayloadKind.Wifi(ssid = null)
-        val ssid = readUntilUnescapedSemicolon(body, ssidStart)
-        return QrPayloadKind.Wifi(ssid = ssid)
+        val key = ssidKeyRegex.findAll(body).singleOrNull()?.range
+        if (key == null || !isFieldStart(body, key.first)) return QrPayloadKind.Wifi(ssid = null)
+        val ssid = readUntilUnescapedSemicolon(body, key.last + 1)
+        // A name that ends in a `\` its generator did not escape runs on into the password.
+        return QrPayloadKind.Wifi(ssid.takeUnless { it.contains(";P:", ignoreCase = true) })
     }
 
-    private fun findFieldStart(
+    // An escaped `;` ends no field: in `P:my\;S:secret` the `S:` is part of the password.
+    private fun isFieldStart(
         body: String,
-        key: String,
-    ): Int? {
-        // An escaped `;` ends no field: `P:my\;S:secret;S:realnet;;` names realnet, not secret.
-        var i = 0
-        var prevWasUnescapedSemicolon = false
-        while (i < body.length) {
-            val atBoundary = i == 0 || prevWasUnescapedSemicolon
-            val fits = i + key.length <= body.length
-            if (atBoundary && fits && body.regionMatches(i, key, 0, key.length, ignoreCase = true)) {
-                return i + key.length
-            }
-            val c = body[i]
-            if (c == '\\' && i + 1 < body.length) {
-                prevWasUnescapedSemicolon = false
-                i += 2
-            } else {
-                prevWasUnescapedSemicolon = c == ';'
-                i++
-            }
-        }
-        return null
+        index: Int,
+    ): Boolean {
+        if (index == 0) return true
+        val escapes = body.substring(0, index - 1).takeLastWhile { it == '\\' }.length
+        return body[index - 1] == ';' && escapes % 2 == 0
     }
 
     private fun readUntilUnescapedSemicolon(

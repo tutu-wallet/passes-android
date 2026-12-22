@@ -188,10 +188,10 @@ public object FieldLinkScanner {
         cp != '\n'.code && cp != '\t'.code && isHazard(cp)
     }
 
-    /** [s] with each [containsRenderingHazard] code point written out as `[U+202E]`, so none acts and none hides. */
-    internal fun spellOutHazards(s: String): String = buildString {
+    /** [s] with each code point that is [hidden] written out as `[U+202E]`, so none acts and none hides. */
+    internal fun spellOutHazards(s: String, hidden: (Int) -> Boolean = ::isHazard): String = buildString {
         s.codePoints().forEach { cp ->
-            if (isHazard(cp)) append("[U+%04X]".format(Locale.ROOT, cp)) else appendCodePoint(cp)
+            if (hidden(cp)) append("[U+%04X]".format(Locale.ROOT, cp)) else appendCodePoint(cp)
         }
     }
 

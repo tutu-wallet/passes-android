@@ -90,17 +90,28 @@ class QrPayloadClassifierTest {
     }
 
     @Test
-    fun aLinkItsParserRefusesIsStillALinkWithNoHost() {
+    fun aLinkIsReadByItsHostWhateverItsPathHolds() {
+        // The parser refuses each of these as a whole, for a character that says nothing of the host.
+        for (path in listOf("/a b", "/  ", "/|x", "/##", "?q=|", "#a#b")) {
+            val raw = "https://bank.example@attacker.example$path"
+            assertWithMessage(raw)
+                .that(QrPayloadClassifier.classify(raw))
+                .isEqualTo(QrPayloadKind.Url(scheme = "https", host = "attacker.example", raw = raw))
+        }
+    }
+
+    @Test
+    fun aLinkWhoseHostCannotBeReadIsStillALink() {
         // A browser may open each of these, so none is a scheme that is not recognised.
-        val refused =
+        val unreadable =
             listOf(
-                "https://attacker.example/a b",
-                "https://attacker.example/  ",
-                "https://attacker.example/|x",
                 "https://attacker.example\\@bank.example",
+                "https://bank.example\t@attacker.example/",
+                "https://b\u00FCcher.example/",
+                "https:attacker.example",
                 "http://",
             )
-        for (raw in refused) {
+        for (raw in unreadable) {
             assertWithMessage(raw)
                 .that(QrPayloadClassifier.classify(raw))
                 .isEqualTo(QrPayloadKind.Url(scheme = raw.substringBefore(":"), host = null, raw = raw))
@@ -114,12 +125,10 @@ class QrPayloadClassifierTest {
     }
 
     @Test
-    fun telUriStripsQueryTail() {
-        // Mirrors the sms/mailto/bitcoin behavior so the preview dialog renders a clean
-        // dialable number rather than `+155?foo`. `tel:` per RFC 3966 uses `;` for params,
-        // not `?`, but consistency with the other "phone-like" arms wins over RFC purity.
-        assertThat(QrPayloadClassifier.classify("tel:+15551234567?foo=bar"))
-            .isEqualTo(QrPayloadKind.Phone("+15551234567"))
+    fun telUriKeepsWhatFollowsAQuestionMark() {
+        // RFC 3966 gives `?` no meaning, and a dialer drops it and dials the digits on both sides.
+        assertThat(QrPayloadClassifier.classify("tel:112?0900123456"))
+            .isEqualTo(QrPayloadKind.Phone("112?0900123456"))
     }
 
     @Test
@@ -168,16 +177,41 @@ class QrPayloadClassifierTest {
     }
 
     @Test
-    fun wifiUriWithFakeSsidKeyInsideEscapedPasswordDoesNotSpoof() {
-        // Field-boundary detection must honor escapes: the `\;` inside the password value
-        // here is NOT a real field separator, so the `S:` substring following it is NOT a
-        // real SSID-field key. The validator must read the real `S:realnet` field, not the
-        // decoy `S:secret` substring sitting inside the password's literal text.
-        val payload = """WIFI:T:WPA;P:my\;S:secret;S:realnet;;"""
-        val kind = QrPayloadClassifier.classify(payload) as QrPayloadKind.Wifi
-        assertThat(kind.ssid).isEqualTo("realnet")
-        // And the password substring still never surfaces, escape parsing aside.
-        assertThat(kind.toString()).doesNotContain("my")
+    fun wifiNameIsNotReadWhereScannersMayDisagreeOnIt() {
+        val ambiguous =
+            listOf(
+                "WIFI:T:nopass;s:Guest;S:attacker;;",
+                "WIFI:T:nopass; S:attacker;S:Guest;;",
+                "WIFI:X:S:attacker;T:nopass;S:Guest;;",
+                "WIFI:S:Guest;S:attacker;;",
+                "WIFI:T:nopass; S:attacker;;",
+            )
+        for (payload in ambiguous) {
+            assertWithMessage(payload)
+                .that(QrPayloadClassifier.classify(payload))
+                .isEqualTo(QrPayloadKind.Wifi(ssid = null))
+        }
+    }
+
+    @Test
+    fun wifiPasswordIsNeverReadAsTheName() {
+        val payloads =
+            listOf(
+                """WIFI:T:WPA;P:my\;S:secret;S:realnet;;""",
+                """WIFI:T:WPA;P:my\;S:secret;;""",
+                """WIFI:T:WPA;S:Guest\;P:secret;;""",
+            )
+        for (payload in payloads) {
+            assertWithMessage(payload)
+                .that(QrPayloadClassifier.classify(payload))
+                .isEqualTo(QrPayloadKind.Wifi(ssid = null))
+        }
+    }
+
+    @Test
+    fun wifiFieldAfterAnEscapedBackslashStillStarts() {
+        assertThat(QrPayloadClassifier.classify("""WIFI:P:x\\;S:Guest;;"""))
+            .isEqualTo(QrPayloadKind.Wifi(ssid = "Guest"))
     }
 
     @Test
