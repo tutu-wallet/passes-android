@@ -964,10 +964,12 @@ on and made Cancel the prominent button, these surfaces give up:
   code and its text, and nothing that interprets them.
 - *A question on the photo confirm.* The choice may start on, so a user who reads
   nothing saves the code with the photo. The words beside it are the only notice. They
-  leave out a link's path, a message's text and a payment's amount. A link whose host the
-  kernel cannot read stands there raw, as on a form, and can open with another site's
-  name. The words follow the schemes' published forms, so an app that reads one its own
-  way can do something else.
+  can leave out a link's path, a message's text and a payment's amount. Right-to-left
+  letters reorder what they quote, as on a form, and a link whose host the kernel cannot
+  read stands there raw and can open with another site's name. Text with an unknown
+  scheme is cut, so a number or an address in it can stand past the ellipsis. The words
+  follow the schemes' published forms: an app that reads one its own way can do something
+  else.
 - *What an unflagged code holds.* The words name its format alone, so a `www.` address,
   a payment code with no scheme, a link behind other text, or a link in a linear format,
   which phones open once it is shown as a QR, is kept with nothing said about it. Its

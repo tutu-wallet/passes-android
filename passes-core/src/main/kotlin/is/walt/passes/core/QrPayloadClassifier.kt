@@ -19,6 +19,8 @@ public object QrPayloadClassifier {
 
     private val ssidKeyRegex = Regex("S:", RegexOption.IGNORE_CASE)
 
+    private val passwordKeyRegex = Regex(";\\s*P:", RegexOption.IGNORE_CASE)
+
     public fun classify(payload: String): QrPayloadKind {
         val text = payload.withoutInvisibleStart()
         val match = schemeRegex.find(text) ?: return QrPayloadKind.PlainText
@@ -74,7 +76,7 @@ public object QrPayloadClassifier {
         if (key == null || !isFieldStart(body, key.first)) return QrPayloadKind.Wifi(ssid = null)
         val ssid = readUntilUnescapedSemicolon(body, key.last + 1)
         // A name that ends in a `\` its generator did not escape runs on into the password.
-        return QrPayloadKind.Wifi(ssid.takeUnless { it.contains(";P:", ignoreCase = true) })
+        return QrPayloadKind.Wifi(ssid.takeUnless { passwordKeyRegex.containsMatchIn(it) })
     }
 
     // An escaped `;` ends no field: in `P:my\;S:secret` the `S:` is part of the password.

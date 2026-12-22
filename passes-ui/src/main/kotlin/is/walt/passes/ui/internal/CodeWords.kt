@@ -80,22 +80,17 @@ private fun QrPayloadKind.Wifi.isNamed(): Boolean = ssid?.isBlankToTheEye() == f
 
 /** This part, or [payload] when its query holds a key past [harmless]: a second recipient, or another way to pay. */
 private fun String.unlessRedirected(payload: String, vararg harmless: String): String {
-    val keys = payload.substringAfter('?', "").split('&').map { it.substringBefore('=').lowercase(Locale.ROOT) }
-    return if (keys.all { it.isEmpty() || it in harmless }) this else payload
+    val query = payload.substringAfter('?', "")
+    val keys = query.split('&').map { it.substringBefore('=').lowercase(Locale.ROOT) }
+    // Some apps decode a query before they split it, so an escaped `&` can start a key too.
+    return if ("%26" !in query && keys.all { it.isEmpty() || it in harmless }) this else payload
 }
 
-/** Cut with an ellipsis past [QUOTE_LENGTH], but not inside the host of a `scheme://host/` or inside a character. */
+/** Cut with an ellipsis past [QUOTE_LENGTH], not inside a character, and never where a link stands in the text. */
 private fun String.shortened(): String {
-    val keep = maxOf(authorityEnd(), QUOTE_LENGTH)
-    if (length <= keep) return this
-    val end = if (this[keep - 1].isHighSurrogate()) keep - 1 else keep
+    if (length <= QUOTE_LENGTH || "://" in this) return this
+    val end = if (this[QUOTE_LENGTH - 1].isHighSurrogate()) QUOTE_LENGTH - 1 else QUOTE_LENGTH
     return substring(0, end) + "\u2026"
-}
-
-/** Where the host of a `scheme://host/` address ends, or 0 when it names none. */
-private fun String.authorityEnd(): Int {
-    val start = indexOf("://").takeIf { it >= 0 } ?: return 0
-    return indexOfAny(charArrayOf('/', '\\', '?', '#'), start + "://".length).takeIf { it >= 0 } ?: length
 }
 
 private fun String.isBlankToTheEye(): Boolean = codePoints().allMatch(QrPayloadClassifier::drawsNothing)

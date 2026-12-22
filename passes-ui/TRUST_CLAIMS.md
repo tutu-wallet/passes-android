@@ -769,8 +769,9 @@ the sentence.
   its format and nothing more.
 - **Two parts.** `sentence` is the kernel's, `quoted` is from the payload, or null where the
   sentence stands alone. `quoted` is inside bidi isolates, with every character that draws
-  nothing written out as its code point (`[U+202E]`), so none reorders the text, ends the
-  isolate or hides. A space and the selectors that give an emoji its colours stay.
+  nothing written out as its code point (`[U+202E]`), so none reorders the text or ends the
+  isolate. A space stays, and so do the selectors U+FE00 to U+FE0F, which give an emoji its
+  colours and draw nothing after a letter.
 - **A link is stated by the host it opens.** The host is `java.net.URI`'s, in lower case and
   without a trailing dot: `https://bank.example@evil.example` reads "It opens
   evil.example". It is read from what stands before the path, so nothing in the path can
@@ -781,8 +782,8 @@ the sentence.
   contract call, a message with recipients in its query: the whole payload is quoted. A
   network is named only where the payload has one place a scanner can read the name from,
   and otherwise has "no clear name".
-- **Nothing that leads somewhere is cut,** however long. Only text with an unknown scheme
-  is, after 48 characters and not inside its host, with an ellipsis.
+- **Only text with an unknown scheme is cut,** after 48 characters, with an ellipsis, and not
+  where a link stands in it. Everything else comes whole, however long.
 - **A Wi-Fi payload is never quoted,** only its network's name, since it holds the password.
 
 The words are compiled in, not string resources, which a host's own resource of the same

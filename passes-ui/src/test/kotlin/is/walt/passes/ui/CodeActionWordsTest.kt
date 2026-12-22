@@ -169,6 +169,7 @@ class CodeActionWordsTest {
             "sms://open?addresses=+4590012345&body=YES",
             "mailto:hello@bank.example?to=evil@evil.example",
             "mailto:hello@bank.example?subject=x&BCC=evil@evil.example",
+            "mailto:hello@bank.example?subject=x%26to=evil@evil.example",
         ).forEach { payload -> assertWithMessage(payload).that(wordsFor(payload).second).isEqualTo(payload) }
     }
 
@@ -192,13 +193,14 @@ class CodeActionWordsTest {
     }
 
     @Test
-    fun onlyTextWithAnUnknownSchemeIsCutAfter48CharactersAndSaysSo() {
+    fun onlyTextWithAnUnknownSchemeAndNoLinkIsCutAfter48CharactersAndSaysSo() {
         val rest = "x".repeat(300)
-        val host = "a.".repeat(100) + "evil.example"
 
         assertThat(wordsFor("foo:$rest").second).isEqualTo("foo:" + "x".repeat(44) + "\u2026")
         assertThat(wordsFor("foo:" + "x".repeat(44)).second).isEqualTo("foo:" + "x".repeat(44))
-        assertThat(wordsFor("foo://$host/$rest").second).isEqualTo("foo://$host\u2026")
+        listOf("foo://$rest.evil.example/", "foo:open?url=https://bank.example.$rest.evil.example/").forEach { link ->
+            assertThat(wordsFor(link).second).isEqualTo(link)
+        }
         // Never half a character.
         val emojiAtTheCut = "foo:" + "x".repeat(43) + "\uD83D\uDE00"
         assertThat(wordsFor(emojiAtTheCut + rest).second).isEqualTo("foo:" + "x".repeat(43) + "\u2026")
