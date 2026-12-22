@@ -836,8 +836,8 @@ inspects the payload against a conservative allowlist (`http`, `https`, `tel`, `
 `smsto`, `mailto`, `geo`, `wifi`, `bitcoin`, `ethereum`, `magnet`, `market`, `intent`).
 A match, or a "looks URI-shaped but unrecognized scheme" fallback, flags the code.
 Characters that draw nothing in front of the scheme are skipped to find it; one hidden
-inside the scheme is not looked for. A pass's own barcode is its issuer's and is outside
-this rule.
+inside the scheme is not looked for. A pass's own barcode comes from the pass file,
+signed or not, and is outside this rule: nothing here puts it to the user.
 
 A flagged code is saved only from a surface that has put it in front of the user. That
 takes no sheet of its own: the surface that saves the code may do it, as a code form, a
@@ -846,10 +846,12 @@ photo confirm or a format change. Three bounds hold on each:
 - Only activating the save control saves, by touch, keyboard, switch or screen reader.
   The text field's own Enter or Done key does not, nor does a code that has just been
   read or a surface that closes. An activation made before what is asked below was on
-  screen saves no code.
-- It saves the payload and the format it showed, less the white space the validator
-  trims from the ends. When either changes, by typing, a paste, a new reading or another
-  picture, what is asked below starts afresh.
+  screen saves no code, nor does one in the first moment after, which a double tap on
+  the screen before can land in.
+- It saves the payload and the format it put to the user: a card's less the white space
+  the validator trims from the ends, a composite's as the decoder read it. When either
+  changes, by typing, a paste, a new reading or another picture, what is asked below
+  starts afresh.
 - Nothing the host writes there says what the code does or vouches for it, in words or
   by a mark of approval.
 
@@ -859,8 +861,8 @@ of code:
 
 - The payload stands on the form as text, whole and wrapped, never cut and never
   shortened with dots. The save acts only once all of it, first line to last, has been
-  on screen, at any length C3 admits and at any font scale. Its start matters most: that
-  is where a link says where it goes.
+  on screen, at any length C3 admits and at any font scale. No part can be skipped: the
+  start carries the scheme, and a link's host can follow an `@` anywhere in it.
 - The save stays behind the validator (C3), so no control character reorders the text.
 
 *A photo confirm*, which offers to keep the code found in a picture along with the
@@ -873,11 +875,12 @@ picture (Threat 14):
   saved. For a flagged code they say what it does, or that its scheme is not recognised.
   For any other they name the format and nothing more: a payload with no scheme is not
   thereby harmless.
-- The kernel keeps its words short. It may shorten what they quote from the payload,
-  shows that it did, and never shortens a link's host. The host cuts nothing, and clips
-  the quoted part to a box of its own, since marks stacked on a letter are drawn past
-  its line. Where the words do not fit, the code is not offered and the picture can
-  still be saved.
+- The kernel keeps its words short. It may shorten what they quote from the payload and
+  shows that it did, but never a link's host, a link in which it finds no host, a number
+  or an address. It returns the quoted part apart from its own sentence. The host cuts
+  nothing, and clips the quoted part to a box of its own, since marks stacked on a
+  letter are drawn past its line. Where the words do not fit, the code is not offered
+  and the picture can still be saved.
 - The host draws no payload text of its own there (Threat 4).
 - A code the card validator refuses, or the encoder cannot draw, is not offered: no
   scan-size surface would show it once saved.
@@ -888,10 +891,10 @@ not: the kernel's readback of the card in the new format (`ScannableCardScreen`,
 saves it can be used. The formats that flag nothing hold 80 characters at most, so the
 readback is short.
 
-`BarcodeCreateConfirmSheet` meets C4 for a payload it can show whole, and is on its way
-out. The kernel does not yet return its words as text. Until it does, a photo confirm
-raises that sheet for a flagged code and shows any other as a symbol, or through a card
-the validator built.
+`BarcodeCreateConfirmSheet` meets C4 where it can show its words whole, and is on its
+way out. The kernel does not yet return its words as text. Until it does, a photo
+confirm raises that sheet for a flagged code and shows any other as a symbol, or through
+a card the validator built.
 
 **What the kernel keeps, and why not the rest.** The kernel owns the classifier, the
 predicate, the photo confirm's words and the readback. The form, its scroll and its save
@@ -931,18 +934,20 @@ on and made Cancel the prominent button, these surfaces give up:
 - *A question on the photo confirm.* The choice may start on, so a user who reads
   nothing saves the code with the photo. The words beside it are the only notice. They
   name a link its parser refuses, such as one with a space in it, only as a scheme that
-  is not recognised.
+  is not recognised, though a browser may still open it.
 - *What an unflagged code holds.* The words name its format alone, so a `www.` address,
-  a payment code with no scheme, or a link behind other text is kept with nothing said
-  about it. Its symbol is not drawn there either. A misread shows on the detail surface
-  where the host keeps the readback on, and otherwise at the scanner; it is accepted as
-  Threat 9 accepts a typo, and the formats other than Code 39 carry a check of their own
-  that makes one rare. A picture that holds several codes offers the one the decoder
-  reads first, which need not be the one the user meant.
+  a payment code with no scheme, a link behind other text, or a link in a linear format,
+  which phones open once it is shown as a QR, is kept with nothing said about it. Its
+  symbol is not drawn there either. A misread shows on the detail surface where the host
+  keeps the readback on, and otherwise at the scanner; it is accepted as Threat 9
+  accepts a typo, and the formats other than Code 39 carry a check of their own that
+  makes one rare. A picture that holds several codes offers the one the decoder reads
+  first, which need not be the one the user meant.
 - *A question on a format change.* A code no phone would act on becomes one that phones
   open, on the readback alone, and a disguised link is read back raw. A format only
   looked at can be scanned while it is on screen.
-- *The end of a restore's list.* Nothing here asks that a long list was read to its end.
+- *The end of a restore's list.* Nothing here asks that a long list was read to its end,
+  so one confirmation can save flagged codes that were never on screen.
 
 **C5. Untrusted-byte barcode decoding is confined.** The kernel uses `com.google.zxing:core`
 (Apache 2.0, pure JVM) to encode a bit matrix from a user-typed payload and format, and
@@ -1068,10 +1073,10 @@ control or format character as such. `BarcodeCreateConfirmSheet` writes each out
 code point and isolates the rest; an isolate alone would not do, since the payload can
 close it.
 
-Both readbacks take a `ScannableCard`, which only the validator builds, so no
-parameter hands either a payload C3 has not passed. That covers a composite
-document's code: its stored payload is the decoder's reading and never met C3, and it
-reaches a readback only as a card the host built from it through
+Both readbacks take a `ScannableCard`, which only the validator builds, so no parameter
+hands either a payload C3 has not passed. That covers a composite document's code: its
+stored payload is the decoder's reading, which the kernel cannot see that C3 passed, and
+it reaches a readback only as a card the host built from it through
 `ScannableCardInputValidator`. A payload the validator refuses gets none of the three
 scan-size composables, and so no readback. `CompactCodeView` and `BarcodeEncoder` still
 encode a raw payload; they draw no text.
@@ -1390,7 +1395,7 @@ v2"; each is deliberately absent because it re-opens a threat row above.
 | C1      | `ScannableCardSurfaceTest.scannableCardDoesNotShareSupertypeWithPass`; storage `PublicApiSurfaceTest` `SCANNABLE_CARDS` assertion (separate table). Consumer list concession: expected consumer-side tests, listed at the end of that concession |
 | C2      | Consumer-side: a test that the details section renders a "Pass type" row, a test that no deep link, shortcut, widget or exported intent opens a detail or scan surface directly, the list tests of the consumer list concession, the tests of the "a tile off the list" concession, the signature row tests of the signature status concession, and those of the concession on the status words on an import surface and straight after a save. Kernel: `SignatureStatusWordsTest` (the words a host's signature row draws: each status's, the four distinct, English for any other locale, one function of a status and a locale); `scannableCardScreenHasExactlyFourUserVisibleParameters` (the surface's parameter shape); for the panel, `scannableCodePanelHasExactlyThreeUserVisibleParameters` and `scannableCodePanelTakesAValidatedCardAndNoColour`, `ScannableCodePanelTest` (the readback isolated, off without hiding or silencing the code, the label never drawn or spoken, whole at twice the font scale) and, on a device, `ScannableCodePanelInstrumentedTest` (the panel white and its ink black under a dark theme whose colours, content colour, text style and selection highlight all paint in another colour; the readback drawn the same whatever the host's type carries; no ink from stacked marks on the code or outside the panel). Colour row: `ScannableCardTrustSurfaceTest.faceTintDoesNotSuppressLabelOrPayload` (and its dark-tint twin), `codePanelIsLiterallyWhiteNotAThemeTokenOrTheFaceTint`, `inkOnClearsWcagAaAgainstEveryTintIncludingTheWorstCase`, `DocumentFaceTintTest.faceTintLeavesThePageRenderRequestUnchanged`; the shared tint gate by `passes-ui-core`'s `FaceTintTest` |
 | C3      | Consumer-side (expected): a test that the host draws no payload text of its own on a detail or scan surface or on a photo confirm (Threat 4). Kernel: length-cap, charset and Cf/Cc rejection unit tests; `theTwoDimensionalFormatsEncodeAtTheirValidatorCap`, `theTwoDimensionalFormatsRoundTripAtTheirValidatorCap`, `BarcodeEncoderRoundTripTest.nonAsciiPayloadsSurviveOnTheCharsetPinnedFormats`, `BarcodeEncoderCharsetTest`; `noFormatIsDecodeOnly` and `isCreatableAgreesWithWhatTheValidatorAccepts`; byte-capable charset rules in `ScannableFormatConstraintsTest` |
-| C4      | `QrPayloadClassifierTest`, `BarcodeCreateConfirmSheetTest`; consumer-side (expected), tests that a form shows the whole payload at the longest length C3 admits and at twice the font scale, saves nothing before its first line and its last have both been on screen, with the longest payload pasted and the caret at its end, asks that again after a second reading or paste, does not save on the keyboard's Done key or on a reading, and writes the payload and format it showed; that a photo confirm shows and speaks the kernel's words, whole and before any scroll, whenever the code can be saved, for a flagged code and for one that is not, saves no code with the choice off or on an activation made before the words were there, and does not offer a code the validator refuses, the encoder cannot draw or the words do not fit; that a format change that newly flags the payload has the kernel's readback on screen when its control can be used; that no such surface carries a mark of approval; and that a flagged card code is not saved unconfirmed on restore |
+| C4      | `QrPayloadClassifierTest`, `BarcodeCreateConfirmSheetTest`; consumer-side (expected), tests that a form shows the whole payload at the longest length C3 admits and at twice the font scale, saves nothing before every line of it has been on screen, with the longest payload pasted and the caret at its end, asks that again after a second reading or paste, does not save on the keyboard's Done key, on a reading or on the second tap of a double tap that opened it, writes the payload and format it showed, and says nothing of its own about what the code does; that a photo confirm shows and speaks the kernel's words, whole and before any scroll, whenever the code can be saved, for a flagged code and for one that is not, saves no code with the choice off or on an activation made before the words were there or in the first moment after, clips what they quote to its box, fits the words for a code of ordinary length at twice the font scale, and does not offer a code the validator refuses, the encoder cannot draw or the words do not fit; that a format change that newly flags the payload has the kernel's readback on screen when its control can be used, afresh for each format; that no such surface carries a mark of approval or saves by closing; and that a flagged card code is not saved unconfirmed on restore |
 | C5      | Encoder integration test; decode confinement by the isolated-decode tests (`BarcodeDecodeServiceInstrumentedTest`, `YPlaneFrameDecodeTest`); the stored list thumbnail by `ImageThumbnailInstrumentedTest` (fits the 600 x 800 box), `PdfImporterTest` (page 0 requested at 600 x 800) and `BoundedImageDecodeInstrumentedTest.aStoredDocumentThumbnailDecodesAtTileBounds` (PNGs encoded as the importers encode them decode at tile bounds); and, consumer-side, an instrumented composite-import test (no host-process decode of source bytes) and a guard test that no CameraX `ImageCapture` appears in the consumer's `src/main` |
 | C6      | No test in this repo (no schema snapshot); closest is `ScannableCardSurfaceTest.scannableCardConstructorIsExercisedWithEveryShape` |
 

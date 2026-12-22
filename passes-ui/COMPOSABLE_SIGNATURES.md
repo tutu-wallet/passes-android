@@ -582,7 +582,7 @@ security-policy edit, not a refactor:
    text takes the host's type but no paint from it and cannot be selected: the panel
    is white and its text painted black, a colour glyph in the payload aside.
    `showReadback` hides the payload text and nothing else; the readback states
-   no claim, so turning it off suppresses none
-   (`docs/SCANNABLE_CARD_THREAT_MODEL.md`, Threat 4). No parameter hides the code.
-   What a host's own `modifier` draws over or says about the panel is outside this, as
+   no claim, so turning it off suppresses none (`docs/SCANNABLE_CARD_THREAT_MODEL.md`,
+   Threat 4), except on a format change that newly flags the code, where C4 needs it on.
+   No parameter hides the code. What a host's own `modifier` draws over or says about the panel is outside this, as
    on every composable here.
