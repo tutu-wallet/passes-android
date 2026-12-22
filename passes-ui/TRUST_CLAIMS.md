@@ -31,17 +31,19 @@ derived from the status the host passes. The host states the band in words on th
 screen, since pass artwork can depict a chip or mark. On a stored pass's detail surface,
 `docs/SCANNABLE_CARD_THREAT_MODEL.md`'s signature status concession sets the words and
 the host's bounds, and lets the kernel's words sit in a collapsed Details section; on
-an import surface they show without interaction. On a stored pass's detail surface a
-host never sets the boolean, or picks the surface that shows the pass, by status; and
-it routes no pass by status to a save path that states none. A host that opts out
-without stating the band breaks the contract.
+an import surface, and on a surface other than the detail surface that shows a pass
+straight after its save, they show without interaction or scrolling. On a stored pass's
+detail surface a host never sets the boolean, or picks the surface that shows the pass,
+by status; and it routes no pass by status to a save path that states none before the
+save. A host that opts out without stating the band breaks the contract.
 `ComposableSurfaceLockTest.passFrontHasExactlyTenUserVisibleParameters` forces a
 reviewer conversation if anyone adds a further suppression parameter.
 
 **The host's source for the words.** `signatureStatusWords(status, locale)` returns the
-kernel's words for a status. Wherever a host states the band in words, its row and an
-import surface that shows no badge among them, it draws what the function returns,
-never a mapping of its own:
+kernel's words for a status. Wherever a host states the band in words, its row, an
+import surface that shows no badge and an after-save surface among them, it draws what
+the function returns, never a mapping of its own. What it may say of a bundle as a whole
+is in the threat model's "a tile off the list" concession. The words:
 
 | Status                | Words                                   |
 |-----------------------|-----------------------------------------|
@@ -63,6 +65,11 @@ one it gives `PassFront`, never one the pass supplies or one that varies with th
 status; and drawing the words whole, unjoined and beside no mark of approval (bound (b)
 of the concession). The pill and `PassImportConfirm`'s caption keep their own words.
 
+On an import surface a control that opens an explanation may stand beside the words. It
+adds to them and never replaces them, and its icon is no mark of approval. Its bounds,
+and those of a surface that shows a pass straight after its save, are in the threat
+model's concession on the status words on an import surface and straight after a save.
+
 **How tested.**
 
 - `PublicApiSurfaceTest` pins `SignatureBand` to the four documented bands.
@@ -79,7 +86,8 @@ of the concession). The pill and `PassImportConfirm`'s caption keep their own wo
   parameter.
 - None can pin that a host which turns the badge off states the band, draws the words
   `signatureStatusWords` returns, or passes it the user's locale; the host's expected
-  tests are listed in the signature status concession.
+  tests are listed in the signature status concession and in the one on an import surface
+  and straight after a save.
 
 ## 2. URL confirmation (B3 sheet family)
 
@@ -528,10 +536,14 @@ deleted pass's or document's row, for example from an effect keyed on the list's
 A `PassImageCache` keeps a deleted item's image bytes and decoded pixels in memory until
 then, and the kernel cannot see a deletion. A cache passed to `PassFront` is held to the
 same rule. An import surface passes `PassFront` no cache, so the bytes and pixels of a
-file the user declines are not kept (ADR 0003, face amendment). A row that composes
-after the clear but before that composition decodes and keeps the image again, so
-clearing as soon as the list's data drops the item is too early. The host's test: once a
-deleted item's row has left composition, the list's cache has been cleared.
+file the user declines are not kept (ADR 0003, face amendment), and a surface that shows
+a pass straight after its save passes it none, or one of its own that it drops. A row
+that composes after the clear but before that composition decodes and keeps the image
+again, so clearing as soon as the list's data drops the item is too early. A window that
+asks whether to remove an item and draws its tile from the cache is a row of that item
+here: the clear waits until the window has left composition too. The host's test: once a
+deleted item's row, and any such window, has left composition, the list's cache has been
+cleared.
 
 **Residual risk.** No native image codec reads a pass image, but native code still sees
 its bytes: the platform's zlib (`java.util.zip.Inflater`) inflates the image data and a
