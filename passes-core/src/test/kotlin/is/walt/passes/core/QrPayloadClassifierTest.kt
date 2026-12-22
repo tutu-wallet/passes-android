@@ -94,8 +94,11 @@ class QrPayloadClassifierTest {
         // A browser may open each of these, so none is a scheme that is not recognised.
         val refused =
             listOf(
-                "https://attacker.example/a b", "https://attacker.example/  ", "https://attacker.example/|x",
-                "https://attacker.example\\@bank.example", "http://",
+                "https://attacker.example/a b",
+                "https://attacker.example/  ",
+                "https://attacker.example/|x",
+                "https://attacker.example\\@bank.example",
+                "http://",
             )
         for (raw in refused) {
             assertWithMessage(raw)

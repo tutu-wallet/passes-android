@@ -17,8 +17,8 @@ public class CodeActionWords internal constructor(
 )
 
 /**
- * The words a photo confirm draws beside the choice to keep a code, both parts whole; where they do not fit, it offers
- * no code (`SCANNABLE_CARD_THREAT_MODEL.md` C4). A code C4 does not flag is named by its format. [locale] is the user's.
+ * What a photo confirm draws whole beside the choice to keep a code (`SCANNABLE_CARD_THREAT_MODEL.md` C4); a code C4
+ * does not flag is named by its format. [payload] is as the decoder read it, [locale] the user's.
  */
 public fun codeActionWords(payload: String, format: ScannableFormat, locale: PassLocale): CodeActionWords {
     val words = codeWordsFor(locale)

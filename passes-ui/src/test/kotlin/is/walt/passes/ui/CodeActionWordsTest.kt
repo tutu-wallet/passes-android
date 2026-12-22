@@ -42,8 +42,8 @@ class CodeActionWordsTest {
             assertWithMessage(payload).that(wordsFor(payload)).isEqualTo(words)
         }
         // Read from the sealed type, so a new kind cannot go untested; plain text is the format names' test.
-        assertThat(expected.keys.map { QrPayloadClassifier.classify(it)::class }.toSet() + QrPayloadKind.PlainText::class)
-            .containsExactlyElementsIn(QrPayloadKind::class.sealedSubclasses)
+        val kinds = expected.keys.map { QrPayloadClassifier.classify(it)::class } + QrPayloadKind.PlainText::class
+        assertThat(kinds.toSet()).containsExactlyElementsIn(QrPayloadKind::class.sealedSubclasses)
     }
 
     @Test
@@ -73,7 +73,8 @@ class CodeActionWordsTest {
 
     @Test
     fun theWifiPasswordIsNeverInTheWords() {
-        val payloads = listOf("WIFI:T:WPA;S:Guest;P:hunter2;;", "WIFI:P:hunter2;;", "WIFI:S:;P:hunter2;;", "wifi:hunter2")
+        val payloads =
+            listOf("WIFI:T:WPA;S:Guest;P:hunter2;;", "WIFI:P:hunter2;;", "WIFI:S:;P:hunter2;;", "wifi:hunter2")
 
         payloads.forEach { payload ->
             val words = codeActionWords(payload, ScannableFormat.Qr, ENGLISH)
@@ -177,20 +178,23 @@ class CodeActionWordsTest {
 
     @Test
     fun theQuotedPartIsIsolatedAndAPayloadCannotCloseTheIsolate() {
-        listOf("tel:1${PDI}2", "WIFI:S:$PDI$FSI;;", "foo:${"x$PDI".repeat(100)}", "https://a.example").forEach { payload ->
+        val payloads = listOf("tel:1${PDI}2", "WIFI:S:$PDI$FSI;;", "foo:${"x$PDI".repeat(100)}", "https://a.example")
+
+        payloads.forEach { payload ->
             val quoted = checkNotNull(codeActionWords(payload, ScannableFormat.Qr, ENGLISH).quoted)
+            val inside = quoted.drop(1).dropLast(1)
 
             assertWithMessage(payload).that(quoted.first()).isEqualTo(FSI)
             assertWithMessage(payload).that(quoted.last()).isEqualTo(PDI)
-            assertWithMessage(payload).that(FieldLinkScanner.containsRenderingHazard(quoted.drop(1).dropLast(1))).isFalse()
+            assertWithMessage(payload).that(FieldLinkScanner.containsRenderingHazard(inside)).isFalse()
         }
     }
 
     @Test
     fun aSentenceThatWaitsForAQuoteNeverGetsABlankOne() {
-        listOf("tel:", "sms: ", "mailto:?subject=x", "geo:", "bitcoin:?amount=1", "ethereum:", "market:").forEach { payload ->
-            assertWithMessage(payload).that(wordsFor(payload).second).isEqualTo(payload)
-        }
+        val nameless = listOf("tel:", "sms: ", "mailto:?subject=x", "geo:", "bitcoin:?amount=1", "ethereum:", "market:")
+
+        nameless.forEach { payload -> assertWithMessage(payload).that(wordsFor(payload).second).isEqualTo(payload) }
         assertThat(wordsFor("WIFI:S: ;P:x;;")).isEqualTo("It joins an unnamed Wi-Fi network" to null)
     }
 
