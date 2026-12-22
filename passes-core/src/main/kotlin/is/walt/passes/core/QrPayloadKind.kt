@@ -3,16 +3,17 @@ package `is`.walt.passes.core
 /**
  * Classification of a QR code's payload string by its URI scheme (or absence thereof).
  *
- * Surface for the create-time preview dialog (sibling wpass-lzi.9): when a user enters a
+ * Surface for the create-time preview dialog: when a user enters a
  * QR payload, the consumer UI shows what a future scanner phone would interpret it as so
  * the user can confirm intent before saving the card. The classification is *advisory* —
  * Walt does not block any payload here. [ScannableCardInputValidator] rejects structural
- * hazards (bidi controls, length overruns). A code read from a picture has not met it yet,
+ * hazards (bidi controls, length overruns). A code read from a picture may never meet it,
  * so a payload carried by an arm may hold such characters.
  *
  * Trust posture per arm:
  *
- *  - [PlainText]: nothing happens on scan beyond display. Lowest risk.
+ *  - [PlainText]: no URI scheme found. Not a promise that nothing happens on scan: a scanner may
+ *    still act on a `www.` address or a payment code.
  *  - [Url]: third-party scanner phone's browser will offer to open. Phishing / drive-by
  *    download risk on the recipient device.
  *  - [Phone] / [Sms]: dialer / messaging app opens, pre-filled. Premium-rate dial fraud risk.
@@ -29,7 +30,7 @@ package `is`.walt.passes.core
  *  - [UnknownScheme]: scheme matches RFC 3986 syntax but is not in the recognized roster.
  */
 public sealed interface QrPayloadKind {
-    /** No URI scheme detected. The QR holds opaque text. */
+    /** No URI scheme detected. */
     public object PlainText : QrPayloadKind
 
     /**

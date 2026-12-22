@@ -266,6 +266,12 @@ class QrPayloadClassifierTest {
     }
 
     @Test
+    fun linkBehindACharacterBlankByDesignIsAUrl() {
+        // The object placeholder, blank hieroglyphs, the Khitan filler, the null notehead.
+        assertLinkFoundBehind(0xFFFC, 0x13441, 0x13442, 0x16FE4, 0x1D159)
+    }
+
+    @Test
     fun linkBehindAVariationSelectorIsAUrl() {
         assertLinkFoundBehind(0xFE00, 0xFE0F, 0xE0100, 0xE01EF)
     }
