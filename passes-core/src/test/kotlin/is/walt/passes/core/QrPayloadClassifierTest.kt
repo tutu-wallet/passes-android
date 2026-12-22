@@ -201,6 +201,7 @@ class QrPayloadClassifierTest {
                 """WIFI:T:WPA;P:my\;S:secret;;""",
                 """WIFI:T:WPA;S:Guest\;P:secret;;""",
                 """WIFI:T:WPA;S:Guest\; P:secret;;""",
+                "WIFI:T:WPA;S:Guest\\;\u00A0P:secret;;",
             )
         for (payload in payloads) {
             assertWithMessage(payload)

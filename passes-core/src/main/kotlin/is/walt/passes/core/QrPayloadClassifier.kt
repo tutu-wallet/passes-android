@@ -15,7 +15,7 @@ public object QrPayloadClassifier {
 
     private val ssidKeyRegex = Regex("S:", RegexOption.IGNORE_CASE)
 
-    private val passwordKeyRegex = Regex("; *P:", RegexOption.IGNORE_CASE)
+    private val passwordKeyRegex = Regex(";[^a-z]*P:", RegexOption.IGNORE_CASE)
 
     public fun classify(payload: String): QrPayloadKind {
         val text = payload.withoutInvisibleStart()

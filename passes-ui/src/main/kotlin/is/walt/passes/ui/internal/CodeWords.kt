@@ -89,7 +89,7 @@ private fun String.unlessRedirected(payload: String, vararg harmless: String): S
     return if ("%26" !in query && keys.all { it.isEmpty() || it in harmless }) this else payload
 }
 
-/** Whole words up to [QUOTE_LENGTH] and an ellipsis: a number, address or link is one word, so none is shortened. */
+/** Whole words up to [QUOTE_LENGTH] and an ellipsis, so no number, address or link without a space is shortened. */
 private fun String.shortened(): String {
     val text = trim(' ')
     if (text.length <= QUOTE_LENGTH || "://" in text) return text

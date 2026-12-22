@@ -784,9 +784,9 @@ before it calls, sends, joins or pays.
   network is named only where the payload has one place a scanner can read the name from,
   and otherwise has "no clear name".
 - **Only text with an unknown scheme is cut,** between two words, after 48 characters at the
-  most unless its first word is longer, with an ellipsis, and not where it holds `://`. A
-  number, an address and a link are one word each, so none is ever shortened. Everything
-  else comes whole, however long.
+  most unless its first word is longer, with an ellipsis, and not where it holds `://`. So
+  no number, address or link written without spaces is shortened; one with spaces, such as
+  a phone number in groups, can be. Everything else comes whole, however long.
 - **A Wi-Fi payload is never quoted,** only its network's name, since it holds the password.
 
 The words are compiled in, not string resources, which a host's own resource of the same

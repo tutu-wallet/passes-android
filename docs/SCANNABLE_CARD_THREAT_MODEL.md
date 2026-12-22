@@ -968,9 +968,9 @@ on and made Cancel the prominent button, these surfaces give up:
   can leave out a link's path, a message's text and a payment's amount. Right-to-left
   letters reorder what they quote, as on a form, and a link whose host the kernel cannot
   read stands there raw and can open with another site's name. Text with an unknown
-  scheme and spaces in it is cut between words: none is shortened, but a number or an
-  address further on is left out, past the ellipsis. The words follow the schemes'
-  published forms: an app that reads one its own way can do something else.
+  scheme and spaces in it is cut between words, so a number or an address further on, or
+  the rest of one written with spaces, is left out, past the ellipsis. The words follow
+  the schemes' published forms: an app that reads one its own way can do something else.
 - *What an unflagged code holds.* The words name its format alone, so a `www.` address,
   a payment code with no scheme, a link behind other text, or a link in a linear format,
   which phones open once it is shown as a QR, is kept with nothing said about it. Its
