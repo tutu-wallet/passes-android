@@ -32,7 +32,7 @@ import `is`.walt.passes.document.PdfImportResult
 public interface PdfImporter {
     /**
      * Asks [confirm], if given, once with page 0 inside [DocumentPreviewBounds], for the label to store; then calls
-     * [persist] once. Either may throw to stop, nothing stored: a cancel is rethrown, the rest StorageHandoffFailed.
+     * [persist] once. Either may throw to stop the import: a cancel is rethrown, the rest is StorageHandoffFailed.
      */
     public suspend fun import(
         source: PdfImportSource,

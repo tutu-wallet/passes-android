@@ -236,7 +236,7 @@ internal class DefaultDocumentImporter(
             else BarcodeExtraction.Degraded(BarcodeExtractionOutcome.Declined)
     }
 
-    // A code that cannot be drawn is kept too: a backup must come back as it was, and no surface draws such a code.
+    // A code the validator refuses is kept too: a backup must come back as it was, and no scan-size surface draws it.
     private suspend fun matchWalletFile(expected: ExpectedCode?, bytes: ByteArray): BarcodeExtraction {
         if (expected == null) return BarcodeExtraction.Degraded(BarcodeExtractionOutcome.NotAttempted)
         return when (val read = barcodeExtract(bytes)) {

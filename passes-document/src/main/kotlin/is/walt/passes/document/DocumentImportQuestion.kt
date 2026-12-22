@@ -4,8 +4,8 @@ import android.graphics.Bitmap
 import `is`.walt.passes.core.ScannableFormat
 
 /**
- * What [DocumentImporter.import] asks before anything is stored, for one screen to show. [preview] fits
- * [DocumentPreviewBounds] and is never stored. No data class, whose text would hold a payload.
+ * What [DocumentImporter.import] asks before anything is stored. [preview] fits [DocumentPreviewBounds], or is an
+ * image's whole raster where memory was too short to scale it. No data class, whose text would hold a payload.
  */
 public sealed interface DocumentImportQuestion {
     /** The name `import` was called with, to show until the user changes it. */

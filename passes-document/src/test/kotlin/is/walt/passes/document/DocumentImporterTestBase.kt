@@ -14,7 +14,6 @@ import `is`.walt.passes.pdf.android.PdfImportSource
 import `is`.walt.passes.pdf.android.PdfImporter
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
-import org.robolectric.annotation.Config
 import java.io.File
 
 /** An importer whose two isolated backends are seams: no live binder, no real decode. */
