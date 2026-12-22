@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -17,15 +16,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertWithMessage
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.BinaryBitmap
-import com.google.zxing.DecodeHintType
-import com.google.zxing.MultiFormatReader
-import com.google.zxing.NotFoundException
-import com.google.zxing.RGBLuminanceSource
-import com.google.zxing.common.HybridBinarizer
-import `is`.walt.passes.core.BarcodeEncoder
-import `is`.walt.passes.core.EncodeResult
 import `is`.walt.passes.core.ScannableFormat
 import `is`.walt.passes.ui.internal.quietZoneModules
 import org.junit.Rule
@@ -64,11 +54,7 @@ class CompactCodeViewInstrumentedTest {
             show(format, payload)
 
             val view = captured(composeRule.onNodeWithTag(VIEW))
-            val dark = (0 until view.width).filter { x -> (0 until view.height).any { y -> view.at(x, y).isDark() } }
-            val module = (dark.last() - dark.first() + 1f) / darkModules(format, payload)
-            val narrower = minOf(dark.first(), view.width - 1 - dark.last()) / module
-
-            assertWithMessage("$format, white modules beside the code").that(narrower)
+            assertWithMessage("$format, white modules beside the code").that(whiteModulesBeside(view, format, payload))
                 .isAtLeast(format.quietZoneModules().toFloat())
         }
     }
@@ -107,36 +93,6 @@ class CompactCodeViewInstrumentedTest {
     }
 
     private fun prose(length: Int): String = "https://a.example/Zq7-".repeat(length).take(length)
-
-    /** Null when no code is found. */
-    private fun decoded(capture: Capture): Pair<BarcodeFormat, String>? {
-        val source = RGBLuminanceSource(capture.width, capture.height, capture.pixels)
-        val hints = mapOf(DecodeHintType.POSSIBLE_FORMATS to ScannableFormat.entries.map { it.zxing() })
-        return try {
-            MultiFormatReader().decode(BinaryBitmap(HybridBinarizer(source)), hints).let { it.barcodeFormat to it.text }
-        } catch (_: NotFoundException) {
-            null
-        }
-    }
-
-    /** From the first dark column to the last, in modules. */
-    private fun darkModules(format: ScannableFormat, payload: String): Int {
-        val matrix = (BarcodeEncoder.encode(payload, format) as EncodeResult.Success).matrix
-        val dark = (0 until matrix.width).filter { x -> (0 until matrix.height).any { y -> matrix.isSet(x, y) } }
-        return dark.last() - dark.first() + 1
-    }
-
-    private fun Int.isDark(): Boolean = this == Color.Black.toArgb()
-
-    private fun ScannableFormat.zxing(): BarcodeFormat = when (this) {
-        ScannableFormat.Code128 -> BarcodeFormat.CODE_128
-        ScannableFormat.Ean13 -> BarcodeFormat.EAN_13
-        ScannableFormat.UpcA -> BarcodeFormat.UPC_A
-        ScannableFormat.Code39 -> BarcodeFormat.CODE_39
-        ScannableFormat.Qr -> BarcodeFormat.QR_CODE
-        ScannableFormat.Pdf417 -> BarcodeFormat.PDF_417
-        ScannableFormat.Aztec -> BarcodeFormat.AZTEC
-    }
 
     private companion object {
         const val PAGE = "page"

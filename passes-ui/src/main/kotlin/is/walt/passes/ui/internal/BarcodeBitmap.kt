@@ -50,11 +50,17 @@ internal fun BarcodeMatrix.columnsMissingFrom(modules: Int): Pair<Int, Int> {
     return (modules - before).coerceAtLeast(0) to (modules - after).coerceAtLeast(0)
 }
 
+/** This matrix of a [format] code as a bitmap, with the white beside it that the encoder left short. */
+internal fun BarcodeMatrix.toBitmapWithQuietZone(format: ScannableFormat): Bitmap {
+    val (before, after) = columnsMissingFrom(format.quietZoneModules())
+    return toMonochromeBitmap(before, after)
+}
+
 /**
  * Paints a [BarcodeMatrix] into a matrix-sized ARGB_8888 bitmap, wider by any white columns [before] and [after].
  * Compose scales it to the final container nearest-neighbor via `BitmapPainter(filterQuality = None)`.
  */
-internal fun BarcodeMatrix.toMonochromeBitmap(before: Int = 0, after: Int = 0): Bitmap {
+private fun BarcodeMatrix.toMonochromeBitmap(before: Int, after: Int): Bitmap {
     val paintedWidth = before + width + after
     val pixels = IntArray(paintedWidth * height) { AndroidColor.WHITE }
     for (y in 0 until height) {

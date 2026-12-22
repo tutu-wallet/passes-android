@@ -21,9 +21,7 @@ import `is`.walt.passes.core.EncodeResult
 import `is`.walt.passes.core.ScannableFormat
 import `is`.walt.passes.ui.internal.BARCODE_RENDER_FAILURE_DESCRIPTION
 import `is`.walt.passes.ui.internal.barcodeContentScale
-import `is`.walt.passes.ui.internal.columnsMissingFrom
-import `is`.walt.passes.ui.internal.quietZoneModules
-import `is`.walt.passes.ui.internal.toMonochromeBitmap
+import `is`.walt.passes.ui.internal.toBitmapWithQuietZone
 
 /**
  * A `(payload, format)` code at the caller's size: small off a list, or as wide as a code form, never on a list item.
@@ -38,10 +36,7 @@ public fun CompactCodeView(
 ) {
     val bitmap = remember(payload, format) {
         when (val result = BarcodeEncoder.encode(payload, format)) {
-            is EncodeResult.Success -> {
-                val (before, after) = result.matrix.columnsMissingFrom(format.quietZoneModules())
-                result.matrix.toMonochromeBitmap(before, after)
-            }
+            is EncodeResult.Success -> result.matrix.toBitmapWithQuietZone(format)
             is EncodeResult.Failure -> null
         }
     }
