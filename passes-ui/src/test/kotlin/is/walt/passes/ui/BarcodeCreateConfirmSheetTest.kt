@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
 import `is`.walt.passes.core.ParseFailureKind
 import `is`.walt.passes.core.PassType
+import `is`.walt.passes.core.QrPayloadClassifier
 import `is`.walt.passes.core.QrPayloadKind
 import `is`.walt.passes.core.ScannableFormat
 import `is`.walt.passes.core.canCarryActionablePayload
@@ -312,6 +313,38 @@ class BarcodeCreateConfirmSheetTest {
                 "If you didn't expect this, cancel.",
         ).assertIsDisplayed()
         composeRule.onNodeWithText("⁨myapp://action?id=1⁩").assertIsDisplayed()
+    }
+
+    @Test
+    fun aBidiOverrideFromAPictureIsSpelledOutAndReordersNothing() {
+        // The underscore leaves the link no host, so the sheet draws the payload itself.
+        composeRule.setContent {
+            ThemedHost {
+                BarcodeCreateConfirmSheet(
+                    payloadKind = QrPayloadClassifier.classify("\u202Ehttps://e_x.example/elpmaxe.knab//:sptth"),
+                    telemetry = NoopUiTelemetryGuard,
+                    onConfirm = {},
+                    onCancel = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("\u2068[U+202E]https://e_x.example/elpmaxe.knab//:sptth\u2069").assertIsDisplayed()
+    }
+
+    @Test
+    fun hiddenCharactersAreSpelledOutByCodePoint() {
+        composeRule.setContent {
+            ThemedHost {
+                BarcodeCreateConfirmSheet(
+                    payloadKind = QrPayloadKind.Intent("intent:\u200B\uDB40\uDC01a\u2069b\nc\uD83D\uDE00"),
+                    telemetry = NoopUiTelemetryGuard,
+                    onConfirm = {},
+                    onCancel = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("\u2068intent:[U+200B][U+E0001]a[U+2069]b[U+000A]c\uD83D\uDE00\u2069")
+            .assertIsDisplayed()
     }
 
     @Test

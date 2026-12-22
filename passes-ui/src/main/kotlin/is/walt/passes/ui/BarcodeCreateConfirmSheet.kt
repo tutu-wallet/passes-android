@@ -57,9 +57,9 @@ import `is`.walt.passes.ui.theme.toComposeColor
  * surface. Crypto addresses are rendered in full (monospace + wrap) rather than
  * masked: at create time the user is verifying their own transcription, and base58
  * / hex typos accumulate in the middle of the string - exactly where a mask would
- * hide them. Wrapping in [isolated] is defense in depth against any residual
- * directional context surrounding the sheet chrome; the upstream validator
- * (wpass-lzi.4) already rejects Cf/Cc characters in the payload itself.
+ * hide them. A code read from a picture has met no validator, so control and format
+ * characters in it are written out as code points, and [isolated] keeps the payload from
+ * reordering the sheet's own text.
  *
  * Emits [UiTelemetryGuard.onBarcodeCreateGateShown] on first composition for each
  * non-PlainText payload kind, [onBarcodeCreateGateConfirmed] on confirm tap, and
@@ -175,9 +175,8 @@ private fun BarcodeCreateBody(
                 .padding(16.dp),
         ) {
             Text(
-                // User-controlled payload data, fenced in FSI/PDI so any
-                // directional context cannot reorder it against chrome.
-                text = isolated(verbatim),
+                // The isolate fences the chrome off; an override inside it would still reorder the payload itself.
+                text = isolated(FieldLinkScanner.spellOutHazards(verbatim)),
                 style = MaterialTheme.typography.bodyLarge,
                 color = emphasis.emphasisForeground.toComposeColor(),
                 fontFamily = if (isCryptoAddress) FontFamily.Monospace else null,

@@ -6,6 +6,8 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatWriter
 import com.google.zxing.RGBLuminanceSource
 import `is`.walt.passes.core.BarcodeDecodeResult
+import `is`.walt.passes.core.QrPayloadClassifier
+import `is`.walt.passes.core.QrPayloadKind
 import `is`.walt.passes.core.ScannableFormat
 import org.junit.Test
 
@@ -117,6 +119,21 @@ class HostilePayloadFidelityTest {
             width = 400,
             height = 200,
         )
+    }
+
+    @Test
+    fun linkBehindAnInvisibleCharacterIsStillALinkOnceDecoded() {
+        // The reader keeps the character, so nothing before the classifier removes it.
+        for (hidden in listOf("\u200B", "\uFEFF", "\u202E", " ", "\n", "\u3164", "\uDB40\uDC01")) {
+            val payload = hidden + "https://attacker.example/login"
+            assertQrRoundTrips(payload)
+
+            val decoded =
+                decodeLuminance(encode(payload, BarcodeFormat.QR_CODE, width = 600, height = 600))
+                    as BarcodeDecodeResult.DecodedBarcode
+            assertThat(QrPayloadClassifier.classify(decoded.payload))
+                .isEqualTo(QrPayloadKind.Url(scheme = "https", host = "attacker.example", raw = payload))
+        }
     }
 
     private fun assertQrRoundTrips(payload: String) =

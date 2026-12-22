@@ -5,6 +5,7 @@ import `is`.walt.passes.core.PassField
 import `is`.walt.passes.core.PassLocale
 import `is`.walt.passes.core.lookupOrSelf
 import `is`.walt.passes.ui.internal.formatStyledValue
+import java.util.Locale
 
 /**
  * Detects URLs, phone numbers, and email addresses in pass back-field values. Returns
@@ -185,6 +186,13 @@ public object FieldLinkScanner {
      */
     internal fun containsFieldHazard(s: String): Boolean = s.replace("\r\n", "\n").codePoints().anyMatch { cp ->
         cp != '\n'.code && cp != '\t'.code && isHazard(cp)
+    }
+
+    /** [s] with each [containsRenderingHazard] code point written out as `[U+202E]`, so none acts and none hides. */
+    internal fun spellOutHazards(s: String): String = buildString {
+        s.codePoints().forEach { cp ->
+            if (isHazard(cp)) append("[U+%04X]".format(Locale.ROOT, cp)) else appendCodePoint(cp)
+        }
     }
 
     private fun isHazard(cp: Int): Boolean {
