@@ -6,9 +6,9 @@ package `is`.walt.passes.core
  * Surface for the create-time preview dialog (sibling wpass-lzi.9): when a user enters a
  * QR payload, the consumer UI shows what a future scanner phone would interpret it as so
  * the user can confirm intent before saving the card. The classification is *advisory* —
- * Walt does not block any payload here. The downstream validator (wpass-lzi.4) rejects
- * structural hazards (bidi controls, length overruns); this classifier assumes a payload
- * that has already cleared that bar.
+ * Walt does not block any payload here. [ScannableCardInputValidator] rejects structural
+ * hazards (bidi controls, length overruns). A code read from a picture has not met it yet,
+ * so a payload carried by an arm may hold such characters.
  *
  * Trust posture per arm:
  *

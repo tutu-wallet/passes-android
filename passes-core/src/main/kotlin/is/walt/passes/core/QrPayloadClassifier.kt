@@ -4,12 +4,15 @@ import java.net.URI
 import java.net.URISyntaxException
 
 /**
- * Classifies a QR payload string by its URI scheme so the create-time preview dialog
- * (sibling wpass-lzi.9) can warn the user about what a future scanner phone would do.
+ * Classifies a QR payload string by its URI scheme so the create-time preview dialog can
+ * warn the user about what a future scanner phone would do.
+ *
+ * Leading characters that draw nothing (control, format, separator and white-space characters, default-ignorable
+ * code points, the blank Braille cell) are skipped to find the scheme; `raw` keeps them.
  *
  * Pure logic. No network calls, no IDN normalization, no redirect following. Never
- * rejects an input — any string maps to *some* arm of [QrPayloadKind], because the
- * structural-hazard guard (bidi controls, length caps) is upstream's job (wpass-lzi.4).
+ * rejects an input: any string maps to *some* arm of [QrPayloadKind], because the
+ * structural-hazard guard (bidi controls, length caps) is [ScannableCardInputValidator]'s job.
  * The classifier is deliberately conservative: when a per-scheme parse fails, the result
  * falls back to [QrPayloadKind.UnknownScheme] (or [QrPayloadKind.PlainText] when no
  * scheme matched at all) rather than guessing.
@@ -25,14 +28,14 @@ public object QrPayloadClassifier {
     private val schemeRegex = Regex("^([a-zA-Z][a-zA-Z0-9+.\\-]*):")
 
     public fun classify(payload: String): QrPayloadKind {
-        val match = schemeRegex.find(payload) ?: return QrPayloadKind.PlainText
+        val text = payload.withoutInvisibleStart()
+        val match = schemeRegex.find(text) ?: return QrPayloadKind.PlainText
         val scheme = match.groupValues[1].lowercase()
-        // Strip the scheme + `:` from the payload using the match length, not a string
-        // literal, so uppercase / mixed-case schemes like `BITCOIN:` are handled correctly.
-        val afterScheme = payload.substring(match.range.last + 1)
+        // By match length, not a string literal, so `BITCOIN:` is stripped like `bitcoin:`.
+        val afterScheme = text.substring(match.range.last + 1)
 
         return when (scheme) {
-            "http", "https" -> classifyHttp(scheme, payload)
+            "http", "https" -> classifyHttp(scheme, text, raw = payload)
             "tel" -> QrPayloadKind.Phone(afterScheme.substringBefore("?"))
             "sms", "smsto" -> QrPayloadKind.Sms(afterScheme.substringBefore("?"))
             "mailto" -> QrPayloadKind.Mailto(afterScheme.substringBefore("?"))
@@ -49,17 +52,29 @@ public object QrPayloadClassifier {
 
     private fun classifyHttp(
         scheme: String,
-        payload: String,
+        text: String,
+        raw: String,
     ): QrPayloadKind =
         try {
-            val uri = URI(payload)
-            QrPayloadKind.Url(scheme = scheme, host = uri.host, raw = payload)
+            QrPayloadKind.Url(scheme = scheme, host = URI(text).host, raw = raw)
         } catch (_: URISyntaxException) {
-            // Malformed http(s) URI still belongs in the "URL-ish" warning bucket conceptually,
-            // but the classifier has no host to surface, so it downgrades to UnknownScheme.
-            // The preview dialog will show the scheme and the raw string verbatim.
-            QrPayloadKind.UnknownScheme(scheme, payload)
+            // No host to surface, so the preview shows the scheme and the raw string instead.
+            QrPayloadKind.UnknownScheme(scheme, raw)
         }
+
+    // By code point: a format character outside the BMP is two surrogate Chars, neither of them a format character.
+    private fun String.withoutInvisibleStart(): String {
+        var start = 0
+        while (start < length) {
+            val codePoint = codePointAt(start)
+            if (!isInvisible(codePoint)) break
+            start += Character.charCount(codePoint)
+        }
+        return substring(start)
+    }
+
+    private fun isInvisible(codePoint: Int): Boolean =
+        Character.getType(codePoint).toByte() in INVISIBLE_TYPES || INVISIBLE_RANGES.any { codePoint in it }
 
     // WIFI:T:<auth>;S:<ssid>;P:<password>;H:<hidden>;;
     // SSID and password may be escaped with `\` before `;`, `,`, `:`, `\`, `"`. Field-start
@@ -121,4 +136,29 @@ public object QrPayloadClassifier {
         }
         return out.toString()
     }
+
+    private val INVISIBLE_TYPES: Set<Byte> =
+        setOf(
+            Character.CONTROL,
+            Character.FORMAT,
+            Character.SPACE_SEPARATOR,
+            Character.LINE_SEPARATOR,
+            Character.PARAGRAPH_SEPARATOR,
+        )
+
+    // Unicode's Default_Ignorable_Code_Point outside those types, and the blank Braille cell.
+    private val INVISIBLE_RANGES: List<IntRange> =
+        listOf(
+            0x034F..0x034F,
+            0x115F..0x1160,
+            0x17B4..0x17B5,
+            0x180B..0x180F,
+            0x2065..0x2065,
+            0x2800..0x2800,
+            0x3164..0x3164,
+            0xFE00..0xFE0F,
+            0xFFA0..0xFFA0,
+            0xFFF0..0xFFF8,
+            0xE0000..0xE0FFF,
+        )
 }

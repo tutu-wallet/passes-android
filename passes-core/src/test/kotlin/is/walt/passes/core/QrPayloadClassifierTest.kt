@@ -1,6 +1,7 @@
 package `is`.walt.passes.core
 
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 
 /**
@@ -10,7 +11,7 @@ import org.junit.Test
  *  - bare numeric strings are PlainText (not Phone)
  *  - WIFI passwords are never carried into the kind
  *  - Punycode / RTL hostnames are passed through verbatim (no IDN conversion in core)
- *  - upstream-hostile chars (whitespace, control codes) are not silently fixed up
+ *  - a scheme is found behind leading characters that draw nothing, and `raw` keeps them
  */
 class QrPayloadClassifierTest {
     @Test
@@ -235,6 +236,119 @@ class QrPayloadClassifierTest {
         assertThat(QrPayloadClassifier.classify(raw))
             .isEqualTo(QrPayloadKind.UnknownScheme(scheme = "foo", raw = raw))
     }
+
+    @Test
+    fun linkBehindAFormatCharacterIsAUrl() {
+        // Soft hyphen, zero-width space, word joiner, byte order mark; a bidi override, isolate and mark.
+        assertLinkFoundBehind(0x00AD, 0x200B, 0x2060, 0xFEFF, 0x202E, 0x2066, 0x200F)
+    }
+
+    @Test
+    fun linkBehindASupplementaryPlaneFormatCharacterIsAUrl() {
+        // Tag characters and a musical format control: two Chars each, and a surrogate is no format character.
+        assertLinkFoundBehind(0xE0001, 0xE0020, 0xE007F, 0x1D173)
+    }
+
+    @Test
+    fun linkBehindAControlCharacterIsAUrl() {
+        assertLinkFoundBehind(0x0000, 0x0009, 0x000A, 0x000D, 0x001F, 0x007F, 0x0085)
+    }
+
+    @Test
+    fun linkBehindASpaceOrLineSeparatorIsAUrl() {
+        assertLinkFoundBehind(0x0020, 0x00A0, 0x2003, 0x202F, 0x3000, 0x2028, 0x2029)
+    }
+
+    @Test
+    fun linkBehindAnInvisibleLetterOrMarkIsAUrl() {
+        // Hangul fillers, Khmer inherent vowels, the grapheme joiner, Mongolian selectors, the blank Braille cell.
+        assertLinkFoundBehind(0x115F, 0x1160, 0x3164, 0xFFA0, 0x17B4, 0x17B5, 0x034F, 0x180B, 0x180E, 0x180F, 0x2800)
+    }
+
+    @Test
+    fun linkBehindAVariationSelectorIsAUrl() {
+        assertLinkFoundBehind(0xFE00, 0xFE0F, 0xE0100, 0xE01EF)
+    }
+
+    @Test
+    fun linkBehindAReservedIgnorableCodePointIsAUrl() {
+        // Unassigned, but Unicode has every renderer draw nothing for them.
+        assertLinkFoundBehind(0x2065, 0xFFF0, 0xFFF8, 0xE0000, 0xE0FFF)
+    }
+
+    @Test
+    fun linkBehindSeveralInvisibleCharactersIsAUrl() {
+        val lead = text(0xFEFF, 0x0020, 0xE0001, 0x202E, 0x000A, 0x3164, 0xFE0F)
+        val raw = lead + "https://attacker.example/x"
+        assertThat(QrPayloadClassifier.classify(raw))
+            .isEqualTo(QrPayloadKind.Url(scheme = "https", host = "attacker.example", raw = raw))
+    }
+
+    @Test
+    fun everySchemeIsFoundBehindAnInvisibleCharacter() {
+        val hidden = text(0x200B)
+        val payloads =
+            listOf(
+                "tel:+15551234567", "SMSTO:+15551234567", "mailto:a@b.com", "geo:1,2", "WIFI:T:WPA;S:my-network;P:x;;",
+                "BITCOIN:1abc?amount=1", "ethereum:0xabc", "magnet:?xt=urn:btih:abc", "market://details?id=a.b",
+            )
+        for (payload in payloads) {
+            assertWithMessage(payload)
+                .that(QrPayloadClassifier.classify(hidden + payload))
+                .isEqualTo(QrPayloadClassifier.classify(payload))
+        }
+    }
+
+    @Test
+    fun rawKeepsTheInvisibleCharacterInFront() {
+        val hidden = text(0x200B)
+        val intent = hidden + "intent://scan/#Intent;end"
+        assertThat(QrPayloadClassifier.classify(intent)).isEqualTo(QrPayloadKind.Intent(intent))
+        val unknown = hidden + "FOO://bar"
+        assertThat(QrPayloadClassifier.classify(unknown))
+            .isEqualTo(QrPayloadKind.UnknownScheme(scheme = "foo", raw = unknown))
+        val malformed = hidden + "https://attacker.example|x"
+        assertThat(QrPayloadClassifier.classify(malformed))
+            .isEqualTo(QrPayloadKind.UnknownScheme(scheme = "https", raw = malformed))
+    }
+
+    @Test
+    fun invisibleCharactersAloneArePlainText() {
+        assertThat(QrPayloadClassifier.classify(text(0x200B, 0x0020, 0xE0001))).isEqualTo(QrPayloadKind.PlainText)
+    }
+
+    @Test
+    fun textWithNoSchemeBehindAnInvisibleCharacterStaysPlainText() {
+        val hidden = text(0xFEFF)
+        for (payload in listOf("1234567890", "hello world", "walt.is/example", ":", "1https://walt.is")) {
+            assertWithMessage(payload)
+                .that(QrPayloadClassifier.classify(hidden + payload))
+                .isEqualTo(QrPayloadKind.PlainText)
+        }
+    }
+
+    @Test
+    fun aVisibleCharacterInFrontOfALinkIsNotSkipped() {
+        // A letter, a digit, a bullet, a combining mark, an emoji and a private-use glyph all show.
+        for (codePoint in listOf(0x00E9, 0x0031, 0x2022, 0x0301, 0x1F600, 0xE000)) {
+            assertWithMessage("U+%04X".format(codePoint))
+                .that(QrPayloadClassifier.classify(text(codePoint) + "https://walt.is"))
+                .isEqualTo(QrPayloadKind.PlainText)
+        }
+    }
+
+    private fun assertLinkFoundBehind(vararg codePoints: Int) {
+        for (codePoint in codePoints) {
+            for (link in listOf("https://attacker.example/x", "HTTPS://attacker.example/x")) {
+                val raw = text(codePoint) + link
+                assertWithMessage("U+%04X before %s".format(codePoint, link))
+                    .that(QrPayloadClassifier.classify(raw))
+                    .isEqualTo(QrPayloadKind.Url(scheme = "https", host = "attacker.example", raw = raw))
+            }
+        }
+    }
+
+    private fun text(vararg codePoints: Int): String = String(codePoints, 0, codePoints.size)
 
     @Test
     fun allKindArmsAreReachableViaWhen() {
