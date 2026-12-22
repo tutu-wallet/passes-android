@@ -1,0 +1,258 @@
+package `is`.walt.passes.ui
+
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import `is`.walt.passes.core.PassLocale
+import `is`.walt.passes.core.QrPayloadClassifier
+import `is`.walt.passes.core.QrPayloadKind
+import `is`.walt.passes.core.ScannableFormat
+import `is`.walt.passes.core.canCarryActionablePayload
+import `is`.walt.passes.ui.core.FSI
+import `is`.walt.passes.ui.core.PDI
+import `is`.walt.passes.ui.internal.CODE_WORDS_BY_LANGUAGE
+import `is`.walt.passes.ui.internal.EnglishCodeWords
+import org.junit.Test
+import java.io.File
+import java.lang.reflect.Modifier
+
+/** [codeActionWords]: the kernel's words for what a code does, for a photo confirm to draw (threat model C4). */
+class CodeActionWordsTest {
+
+    // -- The words ---------------------------------------------------------------------------------
+
+    @Test
+    fun eachKindYieldsItsSentenceAndWhatItQuotes() {
+        val expected = mapOf(
+            "https://adgang.example/kort?id=1" to ("It opens" to "adgang.example"),
+            "tel:+4512345678" to ("It calls" to "+4512345678"),
+            "sms:+4512345678?body=hej" to ("It texts" to "+4512345678"),
+            "mailto:hello@adgang.example?subject=hej" to ("It emails" to "hello@adgang.example"),
+            "geo:55.6761,12.5683" to ("It opens a map at" to "55.6761,12.5683"),
+            "WIFI:T:WPA;S:Adgang Guest;P:hunter2;;" to ("It joins the Wi-Fi network" to "Adgang Guest"),
+            "WIFI:T:WPA;P:hunter2;;" to ("It joins an unnamed Wi-Fi network" to null),
+            "bitcoin:$BITCOIN_ADDRESS?amount=1" to ("It starts a Bitcoin payment to" to BITCOIN_ADDRESS),
+            "ethereum:$ETHEREUM_ADDRESS" to ("It starts an Ethereum payment to" to ETHEREUM_ADDRESS),
+            "magnet:?xt=urn:btih:abc" to ("It starts a torrent download" to null),
+            "market://details?id=com.example.app" to ("It opens the Play Store at" to "details?id=com.example.app"),
+            "intent://scan/#Intent;end" to ("It starts an action in an app:" to "intent://scan/#Intent;end"),
+            "foo:bar" to ("What it does is not recognized:" to "foo:bar"),
+        )
+
+        expected.forEach { (payload, words) ->
+            assertWithMessage(payload).that(wordsFor(payload)).isEqualTo(words)
+        }
+        // Read from the sealed type, so a new kind cannot go untested; plain text is the format names' test.
+        assertThat(expected.keys.map { QrPayloadClassifier.classify(it)::class }.toSet() + QrPayloadKind.PlainText::class)
+            .containsExactlyElementsIn(QrPayloadKind::class.sealedSubclasses)
+    }
+
+    @Test
+    fun aCodeWithNoKnownActionIsNamedByItsFormatAlone() {
+        val names = ScannableFormat.entries.associateWith { wordsFor("1234567890", it) }
+
+        assertThat(names).containsExactly(
+            ScannableFormat.Qr, "QR code" to null,
+            ScannableFormat.Aztec, "Aztec code" to null,
+            ScannableFormat.Pdf417, "PDF417" to null,
+            ScannableFormat.Code128, "Code 128" to null,
+            ScannableFormat.Code39, "Code 39" to null,
+            ScannableFormat.Ean13, "EAN-13" to null,
+            ScannableFormat.UpcA, "UPC-A" to null,
+        )
+    }
+
+    @Test
+    fun aLinkIsStatedInEveryFormatThatFlagsItAndInNoOther() {
+        ScannableFormat.entries.forEach { format ->
+            val sentence = codeActionWords("https://adgang.example", format, ENGLISH).sentence
+            val stated = if (format.canCarryActionablePayload()) "It opens" else wordsFor("1", format).first
+
+            assertWithMessage(format.name).that(sentence).isEqualTo(stated)
+        }
+    }
+
+    @Test
+    fun theWifiPasswordIsNeverInTheWords() {
+        val payloads = listOf("WIFI:T:WPA;S:Guest;P:hunter2;;", "WIFI:P:hunter2;;", "WIFI:S:;P:hunter2;;", "wifi:hunter2")
+
+        payloads.forEach { payload ->
+            val words = codeActionWords(payload, ScannableFormat.Qr, ENGLISH)
+            assertWithMessage(payload).that("${words.sentence} ${words.quoted}").doesNotContain("hunter2")
+        }
+    }
+
+    // -- Links: the host a phone opens, or the whole link --------------------------------------------
+
+    @Test
+    fun aLinkIsQuotedByTheHostItOpens() {
+        val hosts = mapOf(
+            "https://bank.example@evil.example" to "evil.example",
+            "https://bank.example:443@evil.example/login" to "evil.example",
+            "https://bank.example%2F@evil.example" to "evil.example",
+            "https://evil.example#@bank.example" to "evil.example",
+            "https://evil.example?@bank.example" to "evil.example",
+            "https://evil.example:8443/x" to "evil.example",
+            "https://192.168.0.1/x" to "192.168.0.1",
+            "https://[::1]:8080/x" to "[::1]",
+            "https://xn--pple-43d.example/" to "xn--pple-43d.example",
+            "https://evil.example./x" to "evil.example",
+            "HTTPS://EVIL.EXAMPLE/X" to "evil.example",
+        )
+
+        hosts.forEach { (link, host) ->
+            assertWithMessage(link).that(wordsFor(link)).isEqualTo("It opens" to host)
+        }
+    }
+
+    @Test
+    fun aLinkWithNoReadableHostIsQuotedWhole() {
+        val tail = "/" + "a".repeat(200)
+        val links = listOf(
+            "https://\u0430pple.example$tail",
+            "https://b\u00FCcher.example$tail",
+            "https://foo_bar.example$tail",
+            "https://a@b@evil.example$tail",
+            "https://%65vil.example$tail",
+            "https://evil.example/a b$tail",
+            "https://evil.example/|x$tail",
+            "https://evil.example\\@bank.example$tail",
+            "https:evil.example$tail",
+            "https:///evil.example$tail",
+            "http://",
+        )
+
+        links.forEach { link -> assertWithMessage(link).that(wordsFor(link)).isEqualTo("It opens" to link) }
+    }
+
+    // -- What is quoted ------------------------------------------------------------------------------
+
+    @Test
+    fun aHostNumberOrAddressIsNeverCut() {
+        val long = "1".repeat(300)
+        val host = "a.".repeat(100) + "evil.example"
+
+        assertThat(wordsFor("https://$host/x").second).isEqualTo(host)
+        assertThat(wordsFor("tel:$long").second).isEqualTo(long)
+        assertThat(wordsFor("sms:$long").second).isEqualTo(long)
+        assertThat(wordsFor("mailto:$long@a.example").second).isEqualTo("$long@a.example")
+        assertThat(wordsFor("geo:$long,1").second).isEqualTo("$long,1")
+        assertThat(wordsFor("bitcoin:$long").second).isEqualTo(long)
+        assertThat(wordsFor("ethereum:$long").second).isEqualTo(long)
+        // An app link names a host of its own, which an app may open.
+        assertThat(wordsFor("intent://$host/x#Intent;end").second).startsWith("intent://$host")
+        assertThat(wordsFor("foo://$host/x?y=$long").second).startsWith("foo://$host")
+    }
+
+    @Test
+    fun anythingElseIsCutAfter48CharactersAndSaysSo() {
+        val rest = "x".repeat(300)
+        val cut = mapOf(
+            "WIFI:S:$rest;;" to "x".repeat(48) + "\u2026",
+            "market:$rest" to "x".repeat(48) + "\u2026",
+            "foo:$rest" to "foo:" + "x".repeat(44) + "\u2026",
+            "geo:1,2?q=$rest" to "1,2?q=" + "x".repeat(42) + "\u2026",
+            "smsto:+4512345678:$rest" to "+4512345678:" + "x".repeat(36) + "\u2026",
+        )
+
+        cut.forEach { (payload, quoted) ->
+            assertWithMessage(payload).that(wordsFor(payload).second).isEqualTo(quoted)
+        }
+        assertThat(wordsFor("WIFI:S:${"x".repeat(48)};;").second).isEqualTo("x".repeat(48))
+    }
+
+    @Test
+    fun aCutNeverLeavesHalfACharacter() {
+        val quoted = wordsFor("WIFI:S:${"x".repeat(47)}\uD83D\uDE00\uD83D\uDE00;;").second
+
+        assertThat(quoted).isEqualTo("x".repeat(47) + "\u2026")
+    }
+
+    @Test
+    fun aHiddenCharacterIsWrittenOutAndNoneActs() {
+        assertThat(wordsFor("tel:123\u202E456").second).isEqualTo("123[U+202E]456")
+        assertThat(wordsFor("https://evil.example/a b\u200B").second).isEqualTo("https://evil.example/a b[U+200B]")
+        assertThat(wordsFor("WIFI:S:Guest\u2029It is safe;;").second).isEqualTo("Guest[U+2029]It is safe")
+        assertThat(wordsFor("foo:\uDB40\uDC01").second).isEqualTo("foo:[U+E0001]")
+    }
+
+    @Test
+    fun theQuotedPartIsIsolatedAndAPayloadCannotCloseTheIsolate() {
+        listOf("tel:1${PDI}2", "WIFI:S:$PDI$FSI;;", "foo:${"x$PDI".repeat(100)}", "https://a.example").forEach { payload ->
+            val quoted = checkNotNull(codeActionWords(payload, ScannableFormat.Qr, ENGLISH).quoted)
+
+            assertWithMessage(payload).that(quoted.first()).isEqualTo(FSI)
+            assertWithMessage(payload).that(quoted.last()).isEqualTo(PDI)
+            assertWithMessage(payload).that(FieldLinkScanner.containsRenderingHazard(quoted.drop(1).dropLast(1))).isFalse()
+        }
+    }
+
+    @Test
+    fun aSentenceThatWaitsForAQuoteNeverGetsABlankOne() {
+        listOf("tel:", "sms: ", "mailto:?subject=x", "geo:", "bitcoin:?amount=1", "ethereum:", "market:").forEach { payload ->
+            assertWithMessage(payload).that(wordsFor(payload).second).isEqualTo(payload)
+        }
+        assertThat(wordsFor("WIFI:S: ;P:x;;")).isEqualTo("It joins an unnamed Wi-Fi network" to null)
+    }
+
+    // -- The locale --------------------------------------------------------------------------------
+
+    @Test
+    fun englishIsTheOnlyLanguageTheKernelHasToday() {
+        // A second language changes every document that says English is the only one.
+        assertThat(CODE_WORDS_BY_LANGUAGE).containsExactly("en", EnglishCodeWords)
+    }
+
+    @Test
+    fun aLocaleTheKernelHasNoWordsForGetsEnglish() {
+        listOf("en-GB", "da-DK", "", "-", "\u202Exx").forEach { tag ->
+            val words = codeActionWords("foo:bar", ScannableFormat.Qr, PassLocale(tag))
+            assertWithMessage("tag '$tag'").that(words.sentence).isEqualTo("What it does is not recognized:")
+        }
+    }
+
+    // -- The shape ----------------------------------------------------------------------------------
+
+    @Test
+    fun theWordsComeFromOneFunctionOfAPayloadAFormatAndALocale() {
+        // One method and no `$default` bridge: no overload takes a kind or words of the host's. PassLocale is a value
+        // class, so it compiles to its String and mangles the name.
+        val words = Class.forName("is.walt.passes.ui.CodeActionWordsKt").declaredMethods.single()
+
+        assertThat(words.name).startsWith("codeActionWords-")
+        assertThat(Modifier.isPublic(words.modifiers)).isTrue()
+        assertThat(words.parameterTypes.toList())
+            .containsExactly(String::class.java, ScannableFormat::class.java, String::class.java)
+            .inOrder()
+        assertThat(words.returnType).isEqualTo(CodeActionWords::class.java)
+    }
+
+    @Test
+    fun aHostCannotBuildTheWordsAndTheirTextIsNotTheirToString() {
+        assertThat(CodeActionWords::class.constructors.map { it.visibility.toString() }).containsExactly("INTERNAL")
+        assertThat(codeActionWords("tel:12345", ScannableFormat.Qr, ENGLISH).toString()).doesNotContain("12345")
+    }
+
+    @Test
+    fun noOtherDeclarationInTheModuleTakesTheName() {
+        // The reflection above sees one file: an overload in another would be a second way to the words.
+        val sources = File(System.getProperty("walt.passes.ui.moduleDir") ?: ".", "src/main").walkTopDown()
+            .filter { it.extension == "kt" }
+            .toList()
+        assertWithMessage("no sources scanned; wrong module dir").that(sources).isNotEmpty()
+
+        assertThat(sources.filter { DECLARES_THE_NAME.containsMatchIn(it.readText()) }.map { it.name })
+            .containsExactly("CodeActionWords.kt")
+    }
+
+    /** The sentence, and what is quoted without its isolates. */
+    private fun wordsFor(payload: String, format: ScannableFormat = ScannableFormat.Qr): Pair<String, String?> =
+        codeActionWords(payload, format, ENGLISH).let { it.sentence to it.quoted?.removeSurrounding("$FSI", "$PDI") }
+
+    private companion object {
+        val ENGLISH = PassLocale("en")
+        const val BITCOIN_ADDRESS = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"
+        const val ETHEREUM_ADDRESS = "0x71C7656EC7ab88b098defB751B7401B5f6d8976F"
+
+        val DECLARES_THE_NAME = Regex("""\b(?:fun|val|var|object|class|typealias)\b[^=({\n]*\bcodeActionWords\b""")
+    }
+}

@@ -90,18 +90,17 @@ class QrPayloadClassifierTest {
     }
 
     @Test
-    fun trailingWhitespaceIsNotSilentlyFixed() {
-        // Upstream validator rejects whitespace; if it slipped through, the raw payload
-        // must survive verbatim into the preview so the user sees what would be encoded.
-        val raw = "https://attacker.example/  "
-        val kind = QrPayloadClassifier.classify(raw)
-        // URI parsing may or may not accept the trailing whitespace depending on JDK;
-        // either way, raw must be preserved if Url is returned.
-        if (kind is QrPayloadKind.Url) {
-            assertThat(kind.raw).isEqualTo(raw)
-        } else {
-            assertThat(kind).isInstanceOf(QrPayloadKind.UnknownScheme::class.java)
-            assertThat((kind as QrPayloadKind.UnknownScheme).raw).isEqualTo(raw)
+    fun aLinkItsParserRefusesIsStillALinkWithNoHost() {
+        // A browser may open each of these, so none is a scheme that is not recognised.
+        val refused =
+            listOf(
+                "https://attacker.example/a b", "https://attacker.example/  ", "https://attacker.example/|x",
+                "https://attacker.example\\@bank.example", "http://",
+            )
+        for (raw in refused) {
+            assertWithMessage(raw)
+                .that(QrPayloadClassifier.classify(raw))
+                .isEqualTo(QrPayloadKind.Url(scheme = raw.substringBefore(":"), host = null, raw = raw))
         }
     }
 
@@ -315,7 +314,7 @@ class QrPayloadClassifierTest {
             .isEqualTo(QrPayloadKind.UnknownScheme(scheme = "foo", raw = unknown))
         val malformed = hidden + "https://attacker.example|x"
         assertThat(QrPayloadClassifier.classify(malformed))
-            .isEqualTo(QrPayloadKind.UnknownScheme(scheme = "https", raw = malformed))
+            .isEqualTo(QrPayloadKind.Url(scheme = "https", host = null, raw = malformed))
     }
 
     @Test

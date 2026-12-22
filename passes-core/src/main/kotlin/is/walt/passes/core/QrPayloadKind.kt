@@ -33,8 +33,8 @@ public sealed interface QrPayloadKind {
     public object PlainText : QrPayloadKind
 
     /**
-     * `http` or `https` URL. [host] may be null even on URIs that parse cleanly (e.g. a
-     * scheme-only string like `http://`). [raw] preserves the original string verbatim —
+     * `http` or `https` URL. [host] is null where `java.net.URI` finds none: a link it refuses, such
+     * as one with a space in it, or a host past ASCII. [raw] preserves the original string verbatim —
      * no normalization, no IDN conversion, no Punycode unwrapping — so the preview UI shows
      * the user exactly what a future scanner would receive.
      */

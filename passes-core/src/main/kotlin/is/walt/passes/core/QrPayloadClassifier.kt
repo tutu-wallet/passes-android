@@ -5,7 +5,7 @@ import java.net.URISyntaxException
 
 /**
  * Names what a phone would do with a payload, by its URI scheme, matched in any letter case. Any string maps to
- * some arm: one that fails its scheme's parse is [QrPayloadKind.UnknownScheme], one with no scheme
+ * some arm: a link the parser refuses is a [QrPayloadKind.Url] with no host, a string with no scheme
  * [QrPayloadKind.PlainText]. No network call, normalization or redirect.
  *
  * Leading control, format, separator and blank characters are skipped to find the scheme; `raw` keeps them.
@@ -42,13 +42,16 @@ public object QrPayloadClassifier {
         scheme: String,
         text: String,
         raw: String,
-    ): QrPayloadKind =
-        try {
-            QrPayloadKind.Url(scheme = scheme, host = URI(text).host, raw = raw)
-        } catch (_: URISyntaxException) {
-            // No host to surface, so the preview shows the scheme and the raw string instead.
-            QrPayloadKind.UnknownScheme(scheme, raw)
-        }
+    ): QrPayloadKind {
+        val host =
+            try {
+                URI(text).host
+            } catch (_: URISyntaxException) {
+                // A browser may open what this parser refuses, so it stays a link.
+                null
+            }
+        return QrPayloadKind.Url(scheme = scheme, host = host, raw = raw)
+    }
 
     // By code point: a format character outside the BMP is two surrogate Chars, neither of them a format character.
     private fun String.withoutInvisibleStart(): String {

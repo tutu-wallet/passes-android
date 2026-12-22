@@ -29,8 +29,12 @@ internal val ENGLISH_SIGNATURE_WORDS = SignatureWords(
 // Compiled in, not string resources: a host resource of the same name would replace a library's string.
 internal val SIGNATURE_WORDS_BY_LANGUAGE: Map<String, SignatureWords> = mapOf("en" to ENGLISH_SIGNATURE_WORDS)
 
-/** [table]'s words for the language of [locale], its tag up to the first `-` or `_` compared exactly, else English. */
+/** [table]'s words for the [language] of [locale], compared exactly, else English. */
 internal fun signatureWordsFor(
     locale: PassLocale,
     table: Map<String, SignatureWords> = SIGNATURE_WORDS_BY_LANGUAGE,
-): SignatureWords = table[locale.tag.substringBefore('-').substringBefore('_')] ?: ENGLISH_SIGNATURE_WORDS
+): SignatureWords = table[locale.language] ?: ENGLISH_SIGNATURE_WORDS
+
+/** The tag up to its first `-` or `_`, as written. */
+internal val PassLocale.language: String
+    get() = tag.substringBefore('-').substringBefore('_')
