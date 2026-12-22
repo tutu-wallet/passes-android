@@ -3,9 +3,8 @@ package `is`.walt.passes.core
 /**
  * Classification of a QR code's payload string by its URI scheme (or absence thereof).
  *
- * Surface for the create-time preview dialog: when a user enters a
- * QR payload, the consumer UI shows what a future scanner phone would interpret it as so
- * the user can confirm intent before saving the card. The classification is *advisory* —
+ * What a future scanner phone would interpret a payload as, for threat model control C4,
+ * which has an actionable one put to the user before it is saved. The classification is *advisory*:
  * Walt does not block any payload here. [ScannableCardInputValidator] rejects structural
  * hazards (bidi controls, length overruns). A code read from a picture may never meet it,
  * so a payload carried by an arm may hold such characters.
