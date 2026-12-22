@@ -1123,8 +1123,8 @@ panel. `ScannableCardScreen` has no such cut (Status, below).
 `ScannableCodePanel(showReadback = false)` draws the code alone. That withholds a
 convenience, not a trust claim:
 
-- No control here asks a scan-size code to carry its payload in text, a format change
-  that newly flags it apart (C4). C2 already allows `ScannableCardView`, the code alone.
+- No control here asks a scan-size code to carry its payload in text, a code form (C2)
+  and a format change that newly flags it (C4) apart. C2 already allows `ScannableCardView`, the code alone.
   The readback is a convenience for a failed scan; it states no provenance and no
   status.
 - What this threat rests on is who draws a payload that is shown: the kernel, from a

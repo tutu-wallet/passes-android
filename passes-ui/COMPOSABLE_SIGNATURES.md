@@ -403,8 +403,8 @@ public fun CompactCodeView(
 ```
 
 A code is only as readable as its modules are wide. A linear payload near its cap of 80
-characters asks for about a thousand modules, more than a phone's width has pixels to
-draw apart, and draws a code no scanner reads, here as on the scan-size surfaces.
+characters can ask for about a thousand modules, more than a phone's width has pixels to
+draw apart, and may then draw a code no scanner reads, here as on the scan-size surfaces.
 
 ## Security confirmation sheets
 

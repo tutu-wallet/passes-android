@@ -1,5 +1,6 @@
 package `is`.walt.passes.ui.internal
 
+import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import `is`.walt.passes.core.BarcodeEncoder
 import `is`.walt.passes.core.BarcodeMatrix
@@ -10,6 +11,19 @@ import org.junit.Test
 
 /** The white a code needs beside it, against what the encoder's matrix brings. */
 class QuietZoneTest {
+
+    @Test
+    fun eachSymbologyAsksForTheWhiteItsSpecificationNames() {
+        assertThat(ScannableFormat.entries.associateWith { it.quietZoneModules() }).containsExactly(
+            ScannableFormat.Code128, 10,
+            ScannableFormat.Code39, 10,
+            ScannableFormat.Ean13, 11,
+            ScannableFormat.UpcA, 9,
+            ScannableFormat.Qr, 4,
+            ScannableFormat.Pdf417, 2,
+            ScannableFormat.Aztec, 0,
+        )
+    }
 
     @Test
     fun everyFormatHoldsItsQuietZoneOnceTheMissingColumnsAreAdded() {
