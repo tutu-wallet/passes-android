@@ -129,28 +129,6 @@ class ComposableSurfaceLockTest {
     }
 
     @Test
-    fun barcodeCreateConfirmSheetHasExactlyFourUserVisibleParameters() {
-        // (payloadKind, telemetry, onConfirm, onCancel). Adding any further parameter
-        // (a "skipConfirmation" / per-arm silence flag, an override for the kind
-        // dimension) would weaken the wpass-lzi.9 trust posture and is what this
-        // lock exists to prevent.
-        assertUserVisibleParamCount(
-            "BarcodeCreateConfirmSheetKt",
-            "BarcodeCreateConfirmSheet",
-            expected = 4,
-        )
-    }
-
-    @Test
-    fun barcodeCreateConfirmSheetAcceptsUiTelemetryGuard() {
-        val method = findComposable("BarcodeCreateConfirmSheetKt", "BarcodeCreateConfirmSheet")
-        val typeNames = method.parameterTypes.map { it.simpleName }
-        assertWithMessage("BarcodeCreateConfirmSheet must declare a UiTelemetryGuard parameter")
-            .that(typeNames)
-            .contains("UiTelemetryGuard")
-    }
-
-    @Test
     fun passImportConfirmHasExactlySevenUserVisibleParameters() {
         // (pass, signatureStatus, telemetry, onConfirm, onDismiss, modifier, locale).
         // No `enabled`, no `skipConfirmation`, no `showTrustCaption` — drift here is a

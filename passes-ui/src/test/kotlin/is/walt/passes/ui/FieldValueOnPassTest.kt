@@ -211,9 +211,6 @@ class FieldValueOnPassTest {
         override fun onImportConfirmed(type: PassType, signatureBand: SignatureBand) = Unit
         override fun onImportDismissed(type: PassType, signatureBand: SignatureBand) = Unit
         override fun onImportRejected(kind: ParseFailureKind) = Unit
-        override fun onBarcodeCreateGateShown(kind: BarcodeCreateKind) = Unit
-        override fun onBarcodeCreateGateConfirmed(kind: BarcodeCreateKind) = Unit
-        override fun onBarcodeCreateGateDismissed(kind: BarcodeCreateKind) = Unit
     }
 
     private companion object {

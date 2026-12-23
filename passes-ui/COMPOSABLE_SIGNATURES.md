@@ -475,59 +475,19 @@ The sheets fire `telemetry.onSecuritySheetShown` on first composition,
 `telemetry.onSecuritySheetDismissed` on any other dismissal. Confirming closes the
 sheet AND calls `onConfirm`; dismissal closes WITHOUT firing `onConfirm`.
 
-## Create-time URI confirmation gate (byte-capable formats)
+## Codes put to the user before a save
 
-On its way out. A code form, a photo confirm and a format change may each meet C4 of
-`docs/SCANNABLE_CARD_THREAT_MODEL.md` on its own surface; the sheet stays until no host
-raises it. `requiresCreateConfirmation` stays.
+Not a composable. A code form, a photo confirm and a format change ask it which codes they
+owe C4 of `docs/SCANNABLE_CARD_THREAT_MODEL.md`; a host keeps no list of its own.
 
 ```kotlin
 /**
- * Create-time URI-scheme confirmation gate for a `ScannableCard`. Shown by the
- * consumer's create flow between input validation and persistence whenever the
- * classified [QrPayloadKind] would auto-act on a future scanner phone. Cancel is
- * the focused, filled action; Confirm is the lower-emphasis text button - inverted
- * from B3UrlConfirmSheet by design. Payload renders verbatim, wrapped in FSI/PDI
- * via `isolated()`; crypto addresses (Bitcoin / Ethereum) render in full with
- * monospace + wrap so create-time transcription review can see every character.
- *
- * [QrPayloadKind.PlainText] short-circuits to no output, so callers can keep the
- * gate unconditional; [requiresCreateConfirmation] lets callers branch when they
- * want to skip the composable entirely.
- *
- * Fires `telemetry.onBarcodeCreateGateShown` on first composition (per non-PlainText
- * payload kind), `onBarcodeCreateGateConfirmed` on confirm tap, and
- * `onBarcodeCreateGateDismissed` on cancel tap or any sheet dismissal. The kind
- * dimension is the coarse [BarcodeCreateKind] family of the underlying payload; the
- * user-typed string never crosses the boundary, matching the PII discipline pinned
- * by `PublicApiSurfaceTest`.
- */
-@Composable
-public fun BarcodeCreateConfirmSheet(
-    payloadKind: QrPayloadKind,
-    telemetry: UiTelemetryGuard,
-    onConfirm: () -> Unit,
-    onCancel: () -> Unit,
-)
-
-/**
  * Whether C4 has this payload put to the user before it is saved in [format]. `false`
- * for [QrPayloadKind.PlainText] and for the 1D symbologies, which no scanner auto-acts
- * on. [format] is a parameter rather than an
- * assumed `Qr` so that a roster member added later is a compile error here rather
- * than a gate that quietly stops covering a format (C4).
+ * for [QrPayloadKind.PlainText] and for the linear symbologies, which no scanner acts on
+ * unasked. [format] is a parameter rather than an assumed `Qr`, so a roster member added
+ * later is a compile error in `canCarryActionablePayload`, not a code quietly left out.
  */
 public fun QrPayloadKind.requiresCreateConfirmation(format: ScannableFormat): Boolean
-
-/**
- * Test tags for the two action buttons on `BarcodeCreateConfirmSheet`. Exposed
- * so per-arm focus and click assertions can target the buttons structurally
- * rather than by their localized labels.
- */
-public object BarcodeCreateConfirmTestTags {
-    public const val Cancel: String
-    public const val Confirm: String
-}
 ```
 
 ## Expired badge
@@ -623,11 +583,7 @@ security-policy edit, not a refactor:
    public function here that takes `ImageBytes`.
 5. The security confirmation sheets do not accept a "skip confirmation" parameter.
    The host's outbound `Intent` fires only on user confirm.
-6. While it ships, `BarcodeCreateConfirmSheet` does not accept a `skipConfirmation`, per-arm
-   silence flag, or "auto-confirm safe arms" toggle. PlainText is the only arm
-   that short-circuits the gate, and that branch lives in the composable, not
-   in a caller-visible parameter.
-7. `ScannableCodePanel` takes a `ScannableCard` and never a raw payload, so its
+6. `ScannableCodePanel` takes a `ScannableCard` and never a raw payload, so its
    readback draws only what the validator passed. It has no colour parameter, and its
    text takes the host's type but no paint from it and cannot be selected: the panel
    is white and its text painted black, a colour glyph in the payload aside.
@@ -636,6 +592,6 @@ security-policy edit, not a refactor:
    Threat 4), except on a format change that newly flags the code, where C4 needs it on.
    No parameter hides the code. What a host's own `modifier` draws over or says about the panel is outside this, as
    on every composable here.
-8. `codeActionWords` takes a payload, a format and a locale, with no overload and no
+7. `codeActionWords` takes a payload, a format and a locale, with no overload and no
    default: no parameter hands it a kind or words of the host's. `CodeActionWords` has no
    public constructor, and no other public function returns the words.

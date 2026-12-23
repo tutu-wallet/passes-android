@@ -54,19 +54,8 @@ public enum class ScannableFormat {
 public fun ScannableFormat.isCreatable(): Boolean = this !in ScannableFormatConstraints.decodeOnly
 
 /**
- * Whether a rendered symbol in this format can carry a payload a scanner acts on without
- * asking — a URL, `tel:`, `mailto:`. True for the byte-capable 2D symbologies; the 1D ones
- * hold membership numbers a scanner hands back as text.
- *
- * This is the format half of the C4 create-time confirmation gate in
- * `docs/SCANNABLE_CARD_THREAT_MODEL.md`; [QrPayloadClassifier] is the payload half. Gating on
- * `== Qr` instead would let an Aztec carrying a URL render as a scannable code having never
- * been confirmed.
- *
- * An exhaustive `when` rather than a set lookup on purpose: a new roster member is a decision
- * someone has to make here, surfaced as a compile error. Deliberately NOT folded into
- * [ScannableFormatConstraints]'s charset rule, which holds the same three formats today but
- * answers "does this symbology accept any character" — a question that will not stay in step.
+ * Whether a scanner may act on a payload in this format unasked, as on a link: the format half of threat model control
+ * C4, beside [QrPayloadClassifier]. An exhaustive `when`, so a new format is a decision and not an omission.
  */
 public fun ScannableFormat.canCarryActionablePayload(): Boolean =
     when (this) {
